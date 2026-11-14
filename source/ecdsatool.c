@@ -519,6 +519,10 @@ static	bool	ecdsa_auth__sign_base64 (ecdsa_key_t *key, char *in_, char **out, si
 	size_t		retvallen;
 
 	inbuf = transform_string_dyn("-B64", in_, 0, &inlen);
+	if (!inbuf || !inlen) {
+		new_free(&inbuf);
+		return false;
+	}
 
 	workbuf = NULL;
 	if (!ecdsa_auth__sign(key, inbuf, inlen, &workbuf, &workbuflen)) {

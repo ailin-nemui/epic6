@@ -9501,7 +9501,8 @@ BUILT_IN_FUNCTION(function_hex, input)
 
 	if (value < 0)
 		RETURN_EMPTY;
-	if (digits == 0)
+	/* I'm sorry, but don't be unreasoanble here */
+	if (digits < 1 || digits > 100)
 		RETURN_EMPTY;
 
 	retval = new_malloc(digits + 1);

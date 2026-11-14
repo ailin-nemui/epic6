@@ -684,7 +684,7 @@ void 	numbered_command (const char *from, const char *comm, char const **args)
 
 		/* Do not accept 403's from remote servers. */
 		s = get_server_itsname(from_server);
-		if (my_strnicmp(s, from, strlen(s)))
+		if (my_stricmp(s, from))
 			{ rfc1459_odd(from, comm, args); goto END; }
 
 		/* 
@@ -812,6 +812,7 @@ void 	numbered_command (const char *from, const char *comm, char const **args)
 		 */
 		if (numeric == 439 && 
 		    !is_server_registered(from_server) &&
+		    get_pending_nickname(from_server) &&
 		    !strcmp(recipient, get_pending_nickname(from_server)))
 			break;
 
@@ -839,7 +840,7 @@ void 	numbered_command (const char *from, const char *comm, char const **args)
 
 		/* Do not accept this numeric from remote servers */
 		s = get_server_itsname(from_server);
-		if (my_strnicmp(s, from, strlen(s)))
+		if (my_stricmp(s, from))
 			{ rfc1459_odd(from, comm, args); goto END; }
 
 		/* Do not ever delete the "*" channel */

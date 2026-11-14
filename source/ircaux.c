@@ -2375,13 +2375,15 @@ static	int recursion = 0;		/* Recursion is bad */
 	fprintf(stderr, "Panic: [%s (%lu):%s]\n", irc_version, commit_id, buffer);
 	fprintf(stderr, "You can refresh your screen to make this message go away\n");
 	panic_dump_call_stack();
-	new_free(&buffer);
 
 	recursion--;
 	if (dead)
 		irc_exit(1, "Panic: epic6-%lu:%s", commit_id, buffer);
 	else
+	{
+		new_free(&buffer);
 		longjmp(panic_jumpseat, 1);
+	}
 }
 
 /* Not really complicated, but a handy function to have */
@@ -6096,10 +6098,10 @@ int	recode_with_iconv (const char *from, const char *to, char **data, size_t *nu
 		work_data = *data;
 		dest_ptr = retstr;
 
-		while (iconv(iref, &work_data, numbytes, &dest_ptr, &dest_left) != 0)
+		while (iconv(iref, &work_data, numbytes, &dest_ptr, &dest_left) == (size_t)-1)
 		{
 			/* I *THINK* this is a hack. */ 
-			if (errno == EINVAL || errno == EILSEQ)
+			if ((errno == EINVAL || errno == EILSEQ) && *numbytes > 0)
 			{
 				work_data++;
 				(*numbytes)--;
@@ -6193,10 +6195,10 @@ int	recode_with_iconv_t (iconv_t iref, char **data, size_t *numbytes)
 	work_data = *data;
 	dest_ptr = retstr;
 
-        while (iconv(iref, &work_data, numbytes, &dest_ptr, &dest_left) != 0)
+        while (iconv(iref, &work_data, numbytes, &dest_ptr, &dest_left) == (size_t)-1)
         {
                 /* I *THINK* this is a hack. */ 
-                if (errno == EINVAL || errno == EILSEQ)
+                if ((errno == EINVAL || errno == EILSEQ) && *numbytes > 0)
                 {
                         work_data++;
                         (*numbytes)--;

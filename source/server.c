@@ -1666,33 +1666,36 @@ static	void	server_io (int fd)
 				server_close(i, NULL);
 			}
 
-			s->addrs_total = json_to_sockaddr_array(result_json, &failure_code, &s->addrs);
-			s->addr_counter = 0;
-			if (failure_code != 0)
-			{
-				say("DNS lookup for server %d [%s] failed with error: %d (%s)", 
-					i, get_server_host(i), failure_code, ares_strerror(failure_code));
-				s->des = new_close(s->des);
-				set_server_state(i, SERVER_ERROR);
-				server_close(i, NULL);
-			}
-			else if (s->addrs_total < 0)
-			{
-				debug(DEBUG_SERVER_CONNECT, "server_io(%d): Something went very wrong with the json - %s", i, result_json);
-				s->des = new_close(s->des);
-				set_server_state(i, SERVER_ERROR);
-				server_close(i, NULL);
-			}
 			else
 			{
-				debug(DEBUG_SERVER_CONNECT, "server_io(%d): I got a dns response: %s", i, result_json);
-				say("DNS lookup for server %d [%s] "
-					"returned (%d) addresses", 
-					i, get_server_host(i), s->addrs_total);
-
-				s->des = new_close(s->des);
+				s->addrs_total = json_to_sockaddr_array(result_json, &failure_code, &s->addrs);
 				s->addr_counter = 0;
-				server_connect_next_addr(i);	/* This function advances us to SERVER_CONNECTING */
+				if (failure_code != 0)
+				{
+					say("DNS lookup for server %d [%s] failed with error: %d (%s)", 
+						i, get_server_host(i), failure_code, ares_strerror(failure_code));
+					s->des = new_close(s->des);
+					set_server_state(i, SERVER_ERROR);
+					server_close(i, NULL);
+				}
+				else if (s->addrs_total < 0)
+				{
+					debug(DEBUG_SERVER_CONNECT, "server_io(%d): Something went very wrong with the json - %s", i, result_json);
+					s->des = new_close(s->des);
+					set_server_state(i, SERVER_ERROR);
+					server_close(i, NULL);
+				}
+				else
+				{
+					debug(DEBUG_SERVER_CONNECT, "server_io(%d): I got a dns response: %s", i, result_json);
+					say("DNS lookup for server %d [%s] "
+						"returned (%d) addresses", 
+						i, get_server_host(i), s->addrs_total);
+
+					s->des = new_close(s->des);
+					s->addr_counter = 0;
+					server_connect_next_addr(i);	/* This function advances us to SERVER_CONNECTING */
+				}
 			}
 		}
 

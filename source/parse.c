@@ -765,7 +765,7 @@ static void	p_silence (const char *from, const char *comm, const char **arglist)
 	const char *target;
 	char mag;
 
-	if (!(target = arglist[0]))
+	if (!(target = arglist[0]) || !*target)
 		{ rfc1459_odd(from, comm, arglist); return; }
 
 	mag = *target++;
@@ -1051,7 +1051,15 @@ static void	p_kick (const char *from, const char *comm, const char **arglist)
 		     * channel we dont think we're on.
 		     */
 		    if (im_on_channel(channel, from_server))
-			panic(0, "Window is NULL for channel [%s]", channel);
+		    {
+			yell("You were KICKed by [%s] on channel [%s] "
+				"(reason [%s]), which has no window!  "
+				"Removing the channel; will not try to auto-rejoin",
+				    from, channel, comment);
+			remove_channel(channel, from_server);
+			update_all_status();
+			return;
+		    }
 
 		    yell("You were KICKed by [%s] on channel [%s] "
 			 "(reason [%s]), which you are not on!  "
@@ -1772,7 +1780,7 @@ void	rfc1459_any_to_utf8 (char *buffer, size_t buffsiz, char **extra)
 	if (*payload_part)
 		bytes_needed += strlen(payload_part) + 1;
 
-	if (bytes_needed > buffsiz)
+	if (bytes_needed >= buffsiz)
 	{
 		*extra = new_malloc(bytes_needed + 2);
 		buffer = *extra;

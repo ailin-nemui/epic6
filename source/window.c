@@ -526,8 +526,8 @@ int	new_window (int screen_)
 	/* Initialize the scrollback */
 	new_w->rebuild_scrollback = 0;
 	new_w->top_of_scrollback = new_display_line(NULL, new_w->refnum);
-	new_w->top_of_scrollback->line = NULL;
-	new_w->top_of_scrollback->next = NULL;
+	/* This might have been allocated and recycled */
+	new_free(&new_w->top_of_scrollback->line);
 	new_w->display_buffer_size = 1;
 	new_w->display_ip = new_w->top_of_scrollback;
 	new_w->scrolling_top_of_display = new_w->top_of_scrollback;
@@ -9156,7 +9156,8 @@ static int	flush_scrollback (int window_, int abandon)
 
 	/* Reconstitute a new scrollback buffer */
         w->top_of_scrollback = new_display_line(NULL, w->refnum);
-        w->top_of_scrollback->line = NULL;
+	/* This might have been recycled previously */
+	new_free(&w->top_of_scrollback->line);
         w->top_of_scrollback->next = NULL;
 	w->top_of_scrollback->prev = NULL;
         w->display_buffer_size = 1;

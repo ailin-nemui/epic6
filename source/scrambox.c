@@ -795,7 +795,7 @@ BUILT_IN_FUNCTION(function_scrambox, input)
 			GET_DWORD_ARG(username_, input);
 			GET_DWORD_ARG(password, input);
 
-			debug(DEBUG_SCRAM, "Calling scram_client_first_message with %s %s", username_, password);
+			debug(DEBUG_SCRAM, "Calling scram_client_first_message with %s <password-redacted>", username_);
 			real_memset(output_buffer, 0, 512);
 			if (scram_client_first_message(scrambox_, username_, password, output_buffer, 512)) {
 				yell("Scrambox first message failed for server %d", from_server);

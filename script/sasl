@@ -240,6 +240,7 @@ on #-authenticate -100 "% +" {
 		@ :nick = word(0 $sasl_rules[$rule][data]);
 		@ :pass = word(1 $sasl_rules[$rule][data]);
 		@scrambox(RESET);
+		@ sasl_auth[$servernum()][scram_verified] = 0;
 		@ :x = scrambox(BEGIN "$nick" "$pass");
 		if (!x) {
 			xecho -b Could not initialize scrambox;
@@ -277,6 +278,9 @@ on #-authenticate -100 "% *" {
 			xecho -b Could not authenticate scrambox from server;
 			@scrambox(RESET);
 			disconnect;
+		} elsif (x == [+]) {
+			@ sasl_auth[$servernum()][scram_verified] = 1;
+			quote AUTHENTICATE +;
 		} else {
 			#echo x here is: $x;
 			quote AUTHENTICATE $xform("+B64" $x);
@@ -295,6 +299,10 @@ on #-903 -100 * {
 	};
 	if (sasl_rules[$rule][type] == [SCRAM-SHA-512]) {
 		@scrambox(RESET);
+		if (sasl_auth[$servernum()][scram_verified] != 1) {
+			xecho -b SASL server $servernum() did not prove it knows your password (no SCRAM server siganature);
+			sasl_auth.failed;
+		};
 	};
 };
 

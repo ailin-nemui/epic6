@@ -479,6 +479,10 @@ const	char	*prefix;
 		}
 	}
 
+	/* A NAMES entry that is all prefix chars has no nick */
+	if (!*nick)
+		return;
+
 	new_n = (Nick *)new_malloc(sizeof(Nick));
 	new_n->nick = malloc_strdup(nick);
 	new_n->userhost = NULL;

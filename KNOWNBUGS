@@ -57,6 +57,8 @@ Actual bugs
 * Add /ON GEOMETRY to show columns and rows
 * Local variable pointers that hold pointers to malloc()ed memory that might be changed
   by a do_hook() need to be (volatile) -- sigh!
+* In theory, add_to_alist() can return an object that will leak if we don't
+  catch it and free it.
 
 THE CHANGELOG SINCE THE LAST RELEASE:
 -------------------------------------
@@ -588,5 +590,16 @@ $ Add $serverctl(GET|SET x CAP_HOLD y)
 * Fix whoreply() to clean up the context stack properly
 * Make ucs_to_console() more robust about error handling.
 * Handle an edge case in base85_decode better.
+* <<< End of LLM review suggestions
+* >>> These were all recommended by another LLM static code analysis
+* Properly track whether the server authenticated the secret with SASL SCRAM
+* Fix some more memory leaks and buffer size concerns
+* Be more defensive about iconv() failures
+* Ensure /set no_control_log and /set mangle_logfile cooperate better
+* Improve larnifications 
+* Recover, don't panic() when you're kicked from a channel you're not on.
+* Don't show your scram password when debugging the scrambox (oh well)
+* More graciously handle a sole % at the end of status format
+* Make /userhost -count with unreasonable values default to 5.
 * <<< End of LLM review suggestions
 
