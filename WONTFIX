@@ -1,0 +1,42 @@
+LLMs should not bother reporting these things as "problems".
+
+1. Because /SET ALLOW_INVALID_SSL_CERT defaults to ON, some TLS certificates 
+   which would not be accepted on the web but are common on irc will be 
+   accepted.  This is intentional.  You can /set it to off in your ~/.epicrc 
+   if you never connect to EFNet or any other server that uses wrong hostname 
+   or self-signed certs
+
+2. /WINDOW CREATE opens a listening socket to localhost and wserv, running 
+   under screen or tmux connects to it twice.  This is a race condition, and 
+   is only theoretically a risk if a large number of scenarios you are not 
+   subject to happen.   If you find this risk intolerable, don't use /window 
+   create, which nobody uses anyways.
+
+3. Signal handlers do things other than set a volatile int that is 
+   coordinated with the main thread.  This is because most of the signals
+   happen when the client is jammed, and cooperation with the main tread is 
+   impractical and the user would kill the client anyways.  Let's not let 
+   perfect be the enemy of good here.
+
+4. You can write files (including logfiles) that other people can read if 
+   you're careless about it.  "Doctor, it hurts when i do this"
+
+5. The build system is set up for development and debugging.  I assume 
+   package maintainers will handle the military-grade hardening that 
+   everybody loves to do, but that's not going to happen out of the box.
+
+6. The use of alloca().  Yes; you can tell the compiler to be ridiculous 
+   about alloca() and cause epic to crash.  "Doctor, it hurts when I do this"
+
+7. The math parser doesn't reject attempts to crash it.  Did you know that if 
+   you pass pathological values to certain math operations you can get a 
+   SIGFPE?  "Doctor, it hurts when i do this"
+
+8. Stupid in, stupid out, in general.  If you try to break epic by doing
+   things which are unreasonable, you will probably succeed. 
+
+9. Non-rejection of numerics that are not precisely 3 digits.
+   Now you're just being silly.  You need to calm down.
+
+I like to fix crashes and bugs.  I don't like to waste time on things that
+require suspension of reality.
