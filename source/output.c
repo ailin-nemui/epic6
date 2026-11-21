@@ -431,6 +431,7 @@ void	debug (unsigned long flag, const char *format, ...)
 			va_end(args);
 			if (do_hook(YELL_LIST, "%s", putbuf_))
 				put_echo(putbuf_);
+			new_free(&putbuf_);
 		}
 	}
 }

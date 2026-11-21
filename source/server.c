@@ -2824,6 +2824,7 @@ void	server_close_internal (int refnum, const char *message, int soft_reset)
 			new_free(&old->stuff);
 			new_free((char **)&old);
 		}
+		s->end_wait_list = NULL;
 
 		set_server_state(refnum, SERVER_CLOSED);
 	}
@@ -4698,7 +4699,17 @@ void	set_server_005 (int refnum, char *setting, const char *value)
 	if (!(s = get_server(refnum)))
 		return;
 
-	if (!value)
+	/*
+	 * So as an LLM pointed out to me:
+	 *  "You intentionally use a space to mean ``valid but no value''.
+	 *   You did that because otherwise there is no way to delete an 005
+	 *   via $serverctl(SET n 005 x)"
+	 *   I agree with this, but i hate that's the way i wrote it, because 
+	 *   that's so bogus.
+	 *   So we're keeping this for now until I figure out a better way to delete 
+ 	 *   an 005 from $serverctl().  Maybe $serverctl(SET n 005 -x).
+	 */
+	if (!value || !*value)
 	{
 		destroy_an_option((OPTION_item *)remove_from_alist((&s->options), setting));
 		update_all_status();
@@ -5178,12 +5189,12 @@ char 	*serverctl 	(char *input)
 		} else if (!my_strnicmp(listc, "SSL", len) || 
 			   !my_strnicmp(listc, "TLS", len)) {
  			if (!my_stricmp_any(input, "IRC-SSL", "1", "ON", 
-						    "YES", "TRUE"))  {
+						    "YES", "TRUE", NULL))  {
 				set_server_server_type(refnum, "IRC-SSL");
 				RETURN_INT(1);
 			}
  			else if (!my_stricmp_any(input, "IRC", "0", "OFF", 
-						    "NO", "FALSE"))  {
+						    "NO", "FALSE", NULL))  {
 				set_server_server_type(refnum, "IRC");
 				RETURN_INT(1);
 			}

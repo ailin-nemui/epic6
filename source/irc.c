@@ -58,7 +58,7 @@ const char internal_version[] = "20240826";
 /*
  * In theory, this number is incremented for every commit.
  */
-const unsigned long	commit_id = 3112;
+const unsigned long	commit_id = 3113;
 
 /*
  * As a way to poke fun at the current rage of naming releases after
@@ -644,8 +644,6 @@ static	void	parse_args (int argc, char **argv)
 	 * And finally / if all else fails.
 	 */
 	cptr = NULL;
-	if (!entry)
-
 	if (empty(cptr))
 		cptr = getenv("HOME");
 	if (empty(cptr))
@@ -1048,7 +1046,6 @@ static	int		level = 0,
 		/* The client is not jammed */
 		user_input_byte('\003');
 		cntl_c_hit = 0;
-		return;
 	}
 
 
@@ -1128,9 +1125,11 @@ int 	main (int argc, char *argv[])
 	create_utf8_locale();
 
 	/*
-	 * Many things could panic() but since we decided panic() does not
-	 * automatically exit the client, we need a place for panic() to go to.
-	 * During intialization, panic()s just exit the client.
+	 * The 'panic' thing depends on how far along in initialization we are.
+	 * If we panic early, then we just want to exit.  At this point, we
+	 * haven't done anything reversible; but later on we will reset the 
+	 * jumpseat to reflect cleanups we need to do before shutting down.
+	 *
 	 * This gets moved to the end of main() once we're up.
 	 */
 	if (setjmp(panic_jumpseat))
@@ -1253,6 +1252,26 @@ int 	main (int argc, char *argv[])
 		fullscreen_mode = 0;		/* Just in case */
 	}
 
+	/*
+	 * This is the point where we start messing with the
+	 * terminal, so any panics here need to reset the 
+	 * terminal.  We still must shut down though.
+	 */
+	if (setjmp(panic_jumpseat))
+	{
+		/* 
+		 * I copied this from irc_exit() but i should 
+		 * make this a function.
+		 */
+		cursor_to_input();
+		term_cr();
+		term_flush();
+		term_clear_to_eol();
+		term_flush();
+		term_reset();
+		exit(1);
+	}
+	
 	init_display();
         create_new_screen(1);
         new_window(main_screen);
@@ -1301,8 +1320,9 @@ int 	main (int argc, char *argv[])
 	update_system_timer(NULL);
 
 	/*
-	 * Have you ever seen a setjmp() before?
-	 * The first time it returns 0 (thus is false and falls through)
+	 * We are now at full operation.
+	 *
+	 * The first time setjmp() returns 0 (thus is false and falls through)
 	 * The second time it returns != 0 (thus is true, and calls itself twice)
 	 * Consequently, this loop assures that panic_jumpseat is initialized.
 	 * You can return here later with longjmp(panic_jumpseat);
