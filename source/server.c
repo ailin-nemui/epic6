@@ -4700,16 +4700,15 @@ void	set_server_005 (int refnum, char *setting, const char *value)
 		return;
 
 	/*
-	 * So as an LLM pointed out to me:
-	 *  "You intentionally use a space to mean ``valid but no value''.
-	 *   You did that because otherwise there is no way to delete an 005
-	 *   via $serverctl(SET n 005 x)"
-	 *   I agree with this, but i hate that's the way i wrote it, because 
-	 *   that's so bogus.
-	 *   So we're keeping this for now until I figure out a better way to delete 
- 	 *   an 005 from $serverctl().  Maybe $serverctl(SET n 005 -x).
+	 * So here's the deal with this
+	 * If you want to remove a setting, pass in value = NULL.
+	 * If you pass in anything else (even if it's a zero length string)
+	 * then it becomes the value.  By convention, we pass in a "space"
+	 * a one-byte-long containing a 0x20) to mean "no value", so I think
+	 * you should probably do that.  But if you pass in a zero length 
+	 * value, it's probably all the same.
 	 */
-	if (!value || !*value)
+	if (!value)
 	{
 		destroy_an_option((OPTION_item *)remove_from_alist((&s->options), setting));
 		update_all_status();
@@ -5217,7 +5216,12 @@ char 	*serverctl 	(char *input)
 			set_server_vhost(refnum, input);
 		} else if (!my_strnicmp(listc, "005", len)) {
 			GET_FUNC_ARG(listc1, input);
-			set_server_005(refnum, listc1, input);
+			if (*listc1 == '-') {
+				listc1++;
+				set_server_005(refnum, listc1, NULL);
+			} else {
+				set_server_005(refnum, listc1, input);
+			}
 			RETURN_INT(!!*input);
 		} else if (!my_strnicmp(listc, "ALTNAME", len)) {
 			add_server_altname(refnum, input);

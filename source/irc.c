@@ -58,7 +58,7 @@ const char internal_version[] = "20240826";
 /*
  * In theory, this number is incremented for every commit.
  */
-const unsigned long	commit_id = 3113;
+const unsigned long	commit_id = 3114;
 
 /*
  * As a way to poke fun at the current rage of naming releases after
@@ -1259,16 +1259,19 @@ int 	main (int argc, char *argv[])
 	 */
 	if (setjmp(panic_jumpseat))
 	{
-		/* 
-		 * I copied this from irc_exit() but i should 
-		 * make this a function.
-		 */
-		cursor_to_input();
-		term_cr();
-		term_flush();
-		term_clear_to_eol();
-		term_flush();
-		term_reset();
+		if (fullscreen_mode)
+		{
+			/* 
+			 * I copied this from irc_exit() but i should 
+			 * make this a function.
+			 */
+			cursor_to_input();
+			term_cr();
+			term_flush();
+			term_clear_to_eol();
+			term_flush();
+			term_reset();
+		}
 		exit(1);
 	}
 	
