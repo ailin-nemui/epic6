@@ -258,7 +258,7 @@ const	char *	get_pending_nickname		(int);
 	void	nickname_change_rejected	(int, const char *);
 
 const	char*	get_server_005			(int, const char *);
-	void	set_server_005			(int, char*, const char*);
+	void	set_server_005			(int, char *, const char *);
 
 	void	server_hard_wait		(int);
         void    server_passive_wait 		(int, const char *);

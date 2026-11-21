@@ -1254,7 +1254,6 @@ ssize_t	stristr (const char *big, const char *small)
 {
 	const char *p;
 	int	smalllen;
-	size_t	smallsiz;
 	int	d;
 
 	/* There must be both a source string and a search string */
@@ -1262,7 +1261,6 @@ ssize_t	stristr (const char *big, const char *small)
 		return -1;
 
 	smalllen = quick_code_point_count(small);
-	smallsiz = strlen(small);
 
 	/* The search string must be shorter than the source string */
 	if (smalllen > quick_code_point_count(big))
@@ -1288,7 +1286,7 @@ ssize_t	stristr (const char *big, const char *small)
 		 * then this is my huckleberry.  
 	 	 * Calculate where I am in 'big'
 		 */
-		if (!my_strnicmp(p, small, smallsiz))
+		if (!my_strnicmp(p, small, smalllen))
 			return quick_code_point_index(big, p);
 
 		/*
@@ -1378,6 +1376,7 @@ ssize_t	rstristr (const char *start, const char *srch)
 		if (previous_code_point2(start, p, &offset) == 0)
 			return -1;		/* Not found */
 
+		p += offset;
 	}
 
 	return -1;
@@ -1579,9 +1578,9 @@ unsigned char ascii_stricmp_table [] =
 
 
 unsigned char *stricmp_tables[3] = {
-	cs_stricmp_table,
 	ascii_stricmp_table,
-	rfc1459_stricmp_table
+	rfc1459_stricmp_table,
+	cs_stricmp_table
 };
 #define STRICMP_ASCII	0
 #define STRICMP_RFC1459	1
@@ -1697,6 +1696,38 @@ int	alist_stricmp (const char *str1, const char *str2, size_t __U(ignored))
 	return my_stricmp(str1, str2);
 }
 
+/*
+ * my_stricmp_any - See if a string is in a list of strings
+ *
+ * Arguments:
+ *	str1	- The string to search for
+ *	...	- Any number of strings, NULL-terminated.
+ *
+ * Return value:
+ *	0	- The string was found in the list
+ *	<other>	- The string was not found in the list.
+ *
+ * Notes:
+ * 	Don't get too clever with interpreting the return value.
+ */
+int	my_stricmp_any (const char *str1, ...)
+{
+	va_list		args;
+	const char *	this_arg;
+	int		retval;
+
+	va_start(args, str1);
+
+	/* If you pass in no strings to compare, you get -1 back. */
+	retval = -1;
+	while ((this_arg = va_arg(args, const char *)) != NULL)
+	{
+		if ((retval = my_stricmp(str1, this_arg)) == 0)
+			break;
+	}
+	va_end(args);
+	return retval;
+}
 
 /* chop -- chops off the last 'nchar' code points. */
 char *	chop	(char *stuff, size_t nchar)
@@ -1822,6 +1853,7 @@ int	normalize_filename (const char *str, Filename result)
 int	expand_twiddle (const char *str, Filename result)
 {
 	Filename buffer;
+	char *	str_;
 	char	*rest;
 struct	passwd 	scratch,
 		*entry = NULL;
@@ -1847,8 +1879,10 @@ struct	passwd 	scratch,
 	}
 
 	/* CASE 3 - References to someone else's homedir */
-	if ((rest = strchr(str, '/')))
+	str_ = LOCAL_COPY(str);
+	if ((rest = strchr(str_, '/')))
 		*rest++ = 0;
+	/* Don't use 'str' after here */
 
 	/*
 	 * Apparently 'getpwnam' is a legacy function, and all
@@ -1869,7 +1903,7 @@ struct	passwd 	scratch,
 	 * 'entry == NULL' means the user was not found
 	 * We traditionally hard fail on something going wrong.
 	 */
-	if (getpwnam_r(str, &scratch, passwd_buffer, passwd_buffer_size, &entry) 
+	if (getpwnam_r(str_, &scratch, passwd_buffer, passwd_buffer_size, &entry) 
 	                    || !entry)
 		return -1;
 
@@ -2698,21 +2732,21 @@ static 	Filename 	path_to_bunzip2;
 		goto file_not_found;
 	    }
 	    while (0);
+	}
 
-            if (epic_stat(fullname, sb) < 0)
-            {
-                if (do_error)
-                    yell("%s could not be accessed", fullname);
-                goto error_cleanup;
-            }
+	if (epic_stat(fullname, sb) < 0)
+	{
+		if (do_error)
+			yell("%s could not be accessed", fullname);
+		goto error_cleanup;
+	}
 
-            if (S_ISDIR(sb->st_mode))
-            {
-                if (do_error)
-                    yell("%s is a directory", fullname);
-                goto error_cleanup;
-            }
-        }
+	if (S_ISDIR(sb->st_mode))
+	{
+		if (do_error)
+			yell("%s is a directory", fullname);
+		goto error_cleanup;
+	}
 
         /*
          * At this point, we should have a filename in the variable
@@ -3221,15 +3255,30 @@ int 	split_wordlist (char *str, char ***to, int extended)
  * 	XXX TODO XXX This should take a delimiter
  *
  * Arguments:
- *	container - A pointer to an array of strings 
+ *	container 	- A pointer to an array of strings, ideally generated
+ *			  by split_wordlist() or new_split_string().
+ *			  YOU SURRENDER THE ARRAY TO THIS FUNCTION.
+ *			  IT WILL BE SET TO NULL.
+ *			  NULLs within the container are ignored.
+ *	howmany		- How many elements are in 'container'
+ *			  This was the return value of new_split_string().
+ *	extended	- DWORDS_NO, DWORDS_DWORD, or DWORDS_EXTRACTW
  *
+ * Return value:
+ *	A string containing all of the words in 'container' as a word list.
+ *	YOUT OWN THIS STRING.  YOU MSUT NEW_FREE() it.
+ *
+ * Notes:
+ *	This only frees the container, not the things the container points to.
+ *	For this reason, it is difficult ot use this function correctly with
+ *	anything other than split_wordlist() or new_split_string().
  */
 char *	unsplitw (char ***container, int howmany, int extended)
 {
 	char *retval = NULL;
 	char **str;
 
-	if (!container || !*container || !**container)
+	if (!container || !*container)
 		return NULL;
 	str = *container;
 	while (howmany)
@@ -3443,7 +3492,7 @@ double	time_to_next_interval (int interval)
 	get_time(&right_now);
 
 	then.tv_nsec = 1000000000 - right_now.tv_nsec;
-	if (interval == 1)
+	if (interval <= 1)
 		then.tv_sec = 0;
 	else
 		then.tv_sec = interval - (right_now.tv_sec + 1) % interval;
@@ -5345,6 +5394,10 @@ DECODER(ctcp)
 	{
 	    if (orig[orig_i] == CTCP_QUOTE_CHAR)
 	    {
+		/* A \ at the end of a CTCP has no defined behavior */
+		if (orig_i + 1 >= orig_len)
+			break;
+
 		orig_i++;
 		if (orig[orig_i] == CTCP_QUOTE_CHAR) {
 		    if (dest_i < dest_len) dest[dest_i++] = CTCP_QUOTE_CHAR;
@@ -5600,7 +5653,7 @@ ENCODER(iconv)
 		if (strlen((const char *)meta) <= 1)
 			return 0;
 		id = (size_t) strtol((const char *)meta +1, NULL, 10);
-		if (id < iconv_list_size && iconv_list[id] != NULL)
+		if (id >= 0 && id < iconv_list_size && iconv_list[id] != NULL)
 		{
 			if ((*(const char *)meta) == '+')
 			{
@@ -5635,10 +5688,10 @@ ENCODER(iconv)
 	}
 
 	/* Stuff seems to be working... */
-	while (iconv(encodingx, &orig_ptr, &orig_left, &dest_ptr, &dest_left) != 0)
+	while (iconv(encodingx, &orig_ptr, &orig_left, &dest_ptr, &dest_left) == (size_t)-1)
 	{
 		/* I *THINK* this is a hack. */
-		if (errno == EINVAL || errno == EILSEQ)
+		if ((errno == EINVAL || errno == EILSEQ) && orig_left > 0)
 		{
 			orig_ptr++;
 			orig_left--;

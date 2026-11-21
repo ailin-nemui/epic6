@@ -218,6 +218,7 @@ on #-cap -100 "% ACK sasl" {
 	# If the server says it supported the kind we want, then go with it.
 	if (findw($sasl_rules[$rule][type] $sasl_auth[$servernum()][supported]) >= 0) {
 		xecho -b Now beginning SASL $sasl_rules[$rule][type] negotiation;
+		@ sasl_auth[$servernum()][scram_verified] = 0;
 		quote AUTHENTICATE $sasl_rules[$rule][type];
 	} else {
 		xecho -b The server supports '$sasl_auth[$servernum()][supported]', but i wanted '$sasl_rules[$rule][type]'.
@@ -300,14 +301,18 @@ on #-903 -100 * {
 	if (sasl_rules[$rule][type] == [SCRAM-SHA-512]) {
 		@scrambox(RESET);
 		if (sasl_auth[$servernum()][scram_verified] != 1) {
-			xecho -b SASL server $servernum() did not prove it knows your password (no SCRAM server siganature);
+			xecho -b SASL server $servernum() did not prove it knows your password (no SCRAM server signature);
+			@ sasl_auth[$servernum()][scram_verified] = 0;
 			sasl_auth.failed;
+			return;
 		};
+		@ sasl_auth[$servernum()][scram_verified] = 0;
 	};
 };
 
 # Failure
 on #-904 -100 * {
+	@ sasl_auth[$servernum()][scram_verified] = 0;
 	echo - Debug - SASL auth failed for >$*<;
 	sasl_auth.failed;
 };

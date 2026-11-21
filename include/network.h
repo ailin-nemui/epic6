@@ -47,7 +47,7 @@
 	int     ssu_to_paddr		(SSu *, char *, int, char *, int, int);
 	char *  ssu_to_paddr_quick	(SSu *);
 	int     ssu_to_port_quick	(SSu *);
-	int     hostname_to_ssu		(int, int, const char *, const char *, SSu *, int);
+	int     hostname_to_ssu		(int, const char *, const char *, SSu *, int);
 	int     ssu_to_hostname		(SSu *, char *, size_t, char *, size_t, int);
 	int     hostname_to_paddr	(const char *, char *, int);
 	int     paddr_to_hostname	(const char *, char *, int);

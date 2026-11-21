@@ -38,5 +38,9 @@ LLMs should not bother reporting these things as "problems".
 9. Non-rejection of numerics that are not precisely 3 digits.
    Now you're just being silly.  You need to calm down.
 
+10. EPIC exits with exit code 0 under a "normal" orderly crash. 
+    This is intentional.
+
 I like to fix crashes and bugs.  I don't like to waste time on things that
 require suspension of reality.
+

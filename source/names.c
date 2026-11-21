@@ -430,25 +430,31 @@ const	char	*prefix;
 	 */
 	for (;;)
 	{
+		char	p;
+
 		/*
 		 * Watch out -- strchr(prefix, 0) is not NULL, so we have to
 		 * stop at the end of the string ourselves, or a nick that is
 		 * entirely prefix chars (ie "@") would walk off the end.
 		 */
 		if (!*nick || !strchr(prefix, *nick))
-		{
 			break;
-		}
-		else if (*nick == '+')
+
+		/*
+		 * So *nick is something in 'prefix'.
+		 * Some of these prefixes require handling.
+		 * Any others we just walk over.
+		 */
+		p = *nick++;
+
+		if (p == '+')
 		{
-			nick++;
 			if (is_me(server, nick))
 				chan->voice = 1;
 			isvoice = 1;
 		}
-		else if (*nick == '@')
+		else if (p == '@')
 		{
-			nick++;
 			if (is_me(server, nick))
 				chan->chop = 1;
 			else 
@@ -460,9 +466,8 @@ const	char	*prefix;
 			}
 			ischop = 1;
 		}
-		else if (*nick == '%')
+		else if (p == '%')
 		{
-			nick++;
 			if (is_me(server, nick))
 				chan->half_assed = 1;
 			else
@@ -471,11 +476,6 @@ const	char	*prefix;
 					isvoice = -1;
 			}
 			half_assed = 1;
-		}
-		else
-		{
-			nick++;
-			break;
 		}
 	}
 

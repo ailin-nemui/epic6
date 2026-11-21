@@ -58,7 +58,7 @@ const char internal_version[] = "20240826";
 /*
  * In theory, this number is incremented for every commit.
  */
-const unsigned long	commit_id = 3111;
+const unsigned long	commit_id = 3112;
 
 /*
  * As a way to poke fun at the current rage of naming releases after
@@ -287,7 +287,6 @@ static	char	switch_help[] =
       -h\tPrint this help message                                     \n\
       -q\tThe program will not load your .ircrc file                  \n\
       -s\tThe program will not connect to a server upon startup       \n\
-      -S\tEach argument will be tokenised by spaces                   \n\
       -v\tPrint the version of this irc client and exit               \n\
       -x\tRun the client in full X_DEBUG mode                         \n\
       -c <chan>\tJoin <chan> after first connection to a server       \n\
@@ -324,6 +323,10 @@ static SIGNAL_HANDLER(sig_irc_exit)
 }
 
 /* irc_exit: cleans up and leaves */
+/*
+ * The exit() code of epic is always 0.
+ * If you need to trap a signal, run under gdb.
+ */
 void	irc_exit (int really_quit, const char *format, ...)
 {
 	char *	buffer = NULL;
@@ -463,6 +466,11 @@ The program will now terminate.						\n", irc_version, commit_id, internal_versi
 		while ((x_debug & DEBUG_CRASH) && !sleep(1)) {};
 	}
 
+	/*
+	 * If you have /xdebug crash, then we irc_exit() will fall
+	 * through and throw signals (to trap you to gdb) rather
+	 * than calling exit() which would lose the stack trace.
+	 */
         if (x_debug & DEBUG_CRASH)
                 irc_exit(0, "Hmmm. %s (%lu) has another bug.  Go figure...",
 			irc_version, commit_id);
@@ -630,13 +638,21 @@ static	void	parse_args (int argc, char **argv)
 	set_var_value(DEFAULT_REALNAME_VAR, cptr, 0);
 
 	/*
-	 * Default homedir
+	 * Default homedir:
+	 * First, $HOME
+	 * Then, whatever your /etc/passwd says (if you have one)
+	 * And finally / if all else fails.
 	 */
 	cptr = NULL;
-	if (entry)
-		cptr = entry->pw_dir;
+	if (!entry)
+
 	if (empty(cptr))
 		cptr = getenv("HOME");
+	if (empty(cptr))
+	{
+		if (entry || (entry = my_getpwuid(getuid())))
+			cptr = entry->pw_dir;
+	}
 	if (empty(cptr))
 		cptr = "/";
 	malloc_strcpy(&my_homedir, cptr);
@@ -943,16 +959,12 @@ static	int		level = 0,
 		 */
 		check_context_queue(1);
 		level = 0;
+		old_level = 0;
+		last_warn = 0;
 	}
 
-	level++;
-
-	/*
-	 * If the user feels the client is jammed, they may hit ^C
-	 * repeatedly (to generate SIGINTs).  We reset that counter
-	 * here to affirm that the client is _not_ jammed.
-	 */
 	cntl_c_hit = 0;
+	level++;
 
 	if (x_debug & DEBUG_WAITS)
 	{
@@ -1017,6 +1029,28 @@ static	int		level = 0,
 			break;
 		} 
 	}
+
+	/*
+	 * The user may hit ^C at any time; but there is always
+	 * a race condition between the user input and the main loop.
+	 * So at the top of every loop we see if the user hit ^C when
+	 * we were busy doing something else.  If so, we treat that
+	 * as an ordinary keypress.
+	 *
+	 * If the user manages to hit ^C twice while we were busy 
+	 * doing something else, then the client was jammed, and we 
+	 * would not want to treat those ^C's as user input.
+	 *
+	 * XXX I'm not 100% sure about the placement of this.
+	 */
+	if (cntl_c_hit > 0 && system_exception == 0)
+	{
+		/* The client is not jammed */
+		user_input_byte('\003');
+		cntl_c_hit = 0;
+		return;
+	}
+
 
 	/*
 	 * Phase 3 - some things need to happen automatically, 
@@ -1092,6 +1126,15 @@ int 	main (int argc, char *argv[])
 
 	/* Some things are always done in UTF-8 */
 	create_utf8_locale();
+
+	/*
+	 * Many things could panic() but since we decided panic() does not
+	 * automatically exit the client, we need a place for panic() to go to.
+	 * During intialization, panic()s just exit the client.
+	 * This gets moved to the end of main() once we're up.
+	 */
+	if (setjmp(panic_jumpseat))
+		exit(1);
 
 	/* The preliminaries are now done.  Let's boot! */
 	/*
@@ -1251,7 +1294,7 @@ int 	main (int argc, char *argv[])
 	else
 		set_window_server(0, 0);	/* Connect to default server */
 
-	/* The user may have used -S and /server in their startup script */
+	/* The user may have used /server in their startup script */
 	window_check_servers();
 
 	get_time(&idle_time);

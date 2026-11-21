@@ -9505,8 +9505,9 @@ BUILT_IN_FUNCTION(function_hex, input)
 	if (digits < 1 || digits > 100)
 		RETURN_EMPTY;
 
-	retval = new_malloc(digits + 1);
-	snprintf(retval, digits + 1, "%*.*jX", (int)digits, (int)digits, (uintmax_t)value);
+	/* 32 digits will hold any (intmax_t) anyways, but who's counting? */
+	retval = new_malloc(digits + 33);
+	snprintf(retval, digits + 33, "%*.*jX", (int)digits, (int)digits, (uintmax_t)value);
 	RETURN_MSTR(retval);
 }
 

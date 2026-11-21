@@ -8170,6 +8170,8 @@ WINDOWCMD(server)
 
 		if ((i = serverdesc_lookup(arg)) == NOSERV)
 			i = serverdesc_upsert(arg, 1);
+		if (i == NOSERV)
+			return refnum;		/* Already output an error  */
 		from_server = i;
 		status = get_server_state(i);
 

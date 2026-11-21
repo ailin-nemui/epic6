@@ -105,6 +105,7 @@ struct 	epic_loadfile *	uzfopen 	(char **, const char *, int, struct stat *);
 	int	my_stricmp 		(const char *, const char *);
 	int     my_strncmp 		(const char *, const char *, size_t);
 	int	my_strnicmp 		(const char *, const char *, size_t);
+	int     my_stricmp_any 		(const char *str1, ...);
 	int	ascii_stricmp 		(const char *, const char *);
 	int	ascii_strnicmp 		(const char *, const char *, size_t);
 	int	rfc1459_stricmp 	(const char *, const char *);

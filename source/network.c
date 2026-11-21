@@ -215,7 +215,9 @@ int	Accept (int s, SSu *addr, socklen_t *addrlen)
 		syserr(-1, "Accept: accept(%d) failed: %s", 
 				s, strerror(errno));
 	set_blocking(s);
-	set_blocking(retval);		/* Just in case */
+
+	if (retval >= 0)
+		set_blocking(retval);		/* Just in case */
 	return retval;
 }
 
@@ -406,7 +408,7 @@ static	int			ares_optmask_;
 static	void	do_ares_callback (int fd)
 {
 	char *	datastr;
-	int	revents, readable = 0, writable = 0;;
+	int	revents, readable = ARES_SOCKET_BAD, writable = ARES_SOCKET_BAD;
 
 	datastr = alloca(129);
 	if ((dgets(fd, datastr, 128, 1)) <= 0)
@@ -617,8 +619,6 @@ static	char * sa_to_paddr_quick (struct sockaddr *name_)
  *		IN THIS PLACE ARE THINGS THAT BLOCK FOR YOU.
  *****************************************************************************/
 struct	hostname_to_ssu_data {
-	int			fd;
-
 	int			status;
 	int			timeouts;
 	struct ares_addrinfo *	result;
@@ -641,7 +641,29 @@ static void	ares_addrinfo_callback_ (void *arg, int status, int timeouts, struct
 
 /*
  */
-int	hostname_to_ssu (int fd, int family, const char *host, const char *port, SSu *ssu, int flags)
+/*
+ * hostname_to_ssu - Convert a hostname to an SSu, right?
+ *
+ * Arguments:
+ *	family	- AF_INET or AF_INET6.
+ *	host	- A hostname like "www.example.com"
+ *	port	- A string representation of a port, like "6667"
+ *	ssu	- An SSu to put the answer into
+ *		  (SSu is "(struct sockaddr_storage) union", and is a data
+ *		   structure that implements (sockaddr) type punning in a 
+ *		   c99-safe way.  Basically it's a (struct sockaddr))
+ *	flags	- Flags to pass to c-ares if you'd like
+ *
+ * Return value:
+ *	0 	- Success! You can use 'ssu'
+ *	-1	- Failure - you'd better not use 'ssu'
+ *
+ * Notes:
+ *	This function only returns one result.  That's bogus.
+ *	Don't use this function to get an SSu you intend to use.
+ *	This function is only for $convert() and such.
+ */
+int	hostname_to_ssu (int family, const char *host, const char *port, SSu *ssu, int flags)
 {
 	struct hostname_to_ssu_data	data;
 	struct ares_addrinfo_hints 	hints;
@@ -666,23 +688,17 @@ int	hostname_to_ssu (int fd, int family, const char *host, const char *port, SSu
 	hints.ai_protocol = 0;
 	hints.ai_flags = flags | ARES_AI_NUMERICSERV | ARES_AI_NOSORT | ARES_AI_ENVHOSTS;
 
-	if (fd >= 0)
-		data.fd = fd;
 	ares_getaddrinfo(ares_channel_, host, port, &hints, ares_addrinfo_callback_, &data);
-	if (fd < 0)
-	{
-		while (!data.done)
-			io("hostname_to_ssu");
+	while (!data.done)
+		io("hostname_to_ssu");
 
-		if (data.status != ARES_SUCCESS) {
-			debug(DEBUG_SERVER_CONNECT, "ares_getaddrinfo(%s,%s) failed: %d", host, port, data.status);
-			return -1;
-		}
-
-		memmove(ssu, data.result->nodes->ai_addr, data.result->nodes->ai_addrlen);
-		ares_freeaddrinfo(data.result);
-		return 0;
+	if (data.status != ARES_SUCCESS) {
+		debug(DEBUG_SERVER_CONNECT, "ares_getaddrinfo(%s,%s) failed: %d", host, port, data.status);
+		return -1;
 	}
+
+	memmove(ssu, data.result->nodes->ai_addr, data.result->nodes->ai_addrlen);
+	ares_freeaddrinfo(data.result);
 	return 0;
 }
 
@@ -772,7 +788,7 @@ int	ssu_to_hostname (SSu *ssu, char *host, size_t hostsize, char *port, size_t p
 	ares_getnameinfo(ares_channel_, &(ssu->sa), socklen(ssu), flags | ARES_NI_NAMEREQD | ARES_NI_LOOKUPHOST | ARES_NI_NUMERICSERV, ares_nameinfo_callback_, &data);
 
 	while (!data.done)
-		io("hostname_to_ssu");
+		io("ssu_to_hostname");
 
 	if (data.status != ARES_SUCCESS) {
 		debug(DEBUG_SERVER_CONNECT, "ares_getnameinfo failed: %d", data.status);
@@ -800,7 +816,8 @@ int	hostname_to_paddr (const char *host, char *retval, int size)
 	SSu	buffer;
 
 	buffer.sa.sa_family = AF_INET;
-	if (hostname_to_ssu(-1, AF_INET, host, NULL, &buffer, AI_ADDRCONFIG))
+	if (hostname_to_ssu(AF_INET, host, NULL, &buffer, ARES_AI_ADDRCONFIG) &&
+	    hostname_to_ssu(AF_INET6, host, NULL, &buffer, ARES_AI_ADDRCONFIG))
 	{
 		syserr(-1, "hostname_to_paddr: hostname_to_ssu(%s) failed", host);
 		return -1;
@@ -1122,7 +1139,7 @@ static void	my_addrinfo_json_callback (void *arg, int status, int __U(timeouts),
 
     debug(DEBUG_SERVER_CONNECT, "my_addrinfo_json_callback: Writing JSON results to fd %d", fd);
     bytes_written = write(fd, json_string, strlen(json_string));
-    if (bytes_written <= strlen(json_string))
+    if (bytes_written != strlen(json_string))
 	debug(DEBUG_SERVER_CONNECT, "my_addrinfo_json_callback: failed to write bytes.");
 
     new_free(&json_string);
@@ -1355,11 +1372,14 @@ BUILT_IN_COMMAND(vhostscmd)
 	int	i;
 	char *	familystr_;
 
+#if 0
+	/* This exist(s|ed) for debugging purposes. */
 	if (args && *args)
 	{
 		hostname_to_json(1, AF_UNSPEC, args, "0", 0);
 		return;
 	}
+#endif
 
 	familystr_ = alloca(128);
 	for (i = 0; i < next_vhost; i++)
@@ -1630,11 +1650,14 @@ char *	set_default_hostnames (const char *hostname)
 	int	accept4 = 0, 
 		accept6 = 0;
 	socklen_t placeholder = 0;
+	int	i;
 
 	if (hostname == NULL)
 	{
 		new_free(&LocalIPv4HostName);
 		new_free(&LocalIPv6HostName);
+		for (i = 0; i < next_vhost; i++)
+			vhosts[i].is_default = 0;
 		goto summary;
 	}
 

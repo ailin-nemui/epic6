@@ -534,7 +534,7 @@ static int	load_cjson (const char *str, cJSON **rootptr)
 
 	/* XXX TODO - Here is where we would "normalize" the data structure */
 
-	json_string = cJSON_Generate(*rootptr, true_);
+	json_string = cJSON_Generate(root, true_);
 	debug(DEBUG_KWARG_PARSE, ">>> %s", json_string);
 
 	new_free(&json_string);
@@ -625,7 +625,8 @@ int	serverinfo_load (ServerInfo *s, const char *str)
 	}
 
 	/* First the JSON part */
-	load_cjson(str, &root);
+	if (load_cjson(str, &root) < 0)
+		return -1;
 	s->root = root;
 
 	/* Here we would "Normalize" the server document */
@@ -745,7 +746,9 @@ static	void	serverinfo_update_aserver (const ServerInfo *new_si, int refnum)
 
 	cJSON_ForEach(x, new_si->root)
 	{
-		set_si(refnum, x->name, x->valuestring);
+		if (cJSON_IsObject(x) || cJSON_IsArray(x))
+			continue;
+		set_si(refnum, x->name, cJSON_GetValueAsString(x));
 	}
 
 	return;
@@ -958,7 +961,9 @@ int	serverdesc_upsert (const char *servdesc, int quiet)
 	else
 	{
 		x = serverdesc_insert(servdesc);
-		if (!quiet)
+		if (x == NOSERV)
+			say("I can't parse server description [%s]", servdesc);
+		else if (!quiet)
 			say("Server [%s] added as server %d", servdesc, x);
 	}
 	return x;
@@ -1129,8 +1134,12 @@ int	serverdesc_insert (const char *desc)
 
 	ptr = LOCAL_COPY(desc);
 	serverinfo_clear(&si);
-	/* serverinfo_load() may return -1 in the future */
-	serverinfo_load(&si, ptr);
+	/* Don't create a server from a description we couldn't parse */
+	if (serverinfo_load(&si, ptr) < 0)
+	{
+		serverinfo_free(&si);
+		return NOSERV;
+	}
 
 	retval = serverinfo_insert(&si);
 	serverinfo_free(&si);
@@ -1215,7 +1224,11 @@ int	serverdesc_insert_with_group (const char *servers_, const char *group)
 	servers = LOCAL_COPY(servers_);
 
 	serverinfo_clear(&si);
-	serverinfo_load(&si, servers);
+	if (serverinfo_load(&si, servers) < 0)
+	{
+		serverinfo_free(&si);
+		return NOSERV;
+	}
 
 	/* Then the older part */
 	const char *group_ = serverinfo_get(&si, "GROUP");
@@ -1320,7 +1333,7 @@ void 	server_list_display (void)
 		say("Current server: <None>");
 
 	if (primary_server != NOSERV && (get_server(primary_server)))
-		say("Primary server: %s %d", get_server_host(from_server), get_server_port(from_server));
+		say("Primary server: %s %d", get_server_host(primary_server), get_server_port(primary_server));
 	else
 		say("Primary server: <None>");
 
@@ -1484,12 +1497,14 @@ BUILT_IN_COMMAND(servercmd)
 		next_arg(args, &args);		/* Skip -ADD */
 		if (!(servdesc = new_next_arg(args, &args)))
 			goto add_usage_error;
-		from_server = serverdesc_upsert(servdesc, 0);
+		if ((i = serverdesc_upsert(servdesc, 0)) != NOSERV)
+			from_server = i;
 		return;
 
 add_usage_error:
 		say("Usage: /SERVER -ADD serverdesc");
 		say(" This will create or update an existing server");
+		return;
 	}
 
 	/*
@@ -1661,7 +1676,6 @@ static	void	server_io (int fd)
 			{
 				debug(DEBUG_SERVER_CONNECT, "server_io: Something went very wrong with the dns response on %d - %ld", s->des, len);
 				say("An unexpected DNS lookup error occurred.");
-				s->des = new_close(s->des);
 				set_server_state(i, SERVER_ERROR);
 				server_close(i, NULL);
 			}
@@ -1674,14 +1688,12 @@ static	void	server_io (int fd)
 				{
 					say("DNS lookup for server %d [%s] failed with error: %d (%s)", 
 						i, get_server_host(i), failure_code, ares_strerror(failure_code));
-					s->des = new_close(s->des);
 					set_server_state(i, SERVER_ERROR);
 					server_close(i, NULL);
 				}
 				else if (s->addrs_total < 0)
 				{
 					debug(DEBUG_SERVER_CONNECT, "server_io(%d): Something went very wrong with the json - %s", i, result_json);
-					s->des = new_close(s->des);
 					set_server_state(i, SERVER_ERROR);
 					server_close(i, NULL);
 				}
@@ -2705,6 +2717,7 @@ static void	server_discard_dns (int refnum)
 
 	new_free(&s->addrs);
 	s->addrs_total = 0;
+	s->addr_counter = 0;
 }
 
 
@@ -2746,7 +2759,14 @@ void	server_close_internal (int refnum, const char *message, int soft_reset)
 	was_registered = is_server_registered(refnum);
 	set_server_state(refnum, SERVER_CLOSING);
 	if (s->waiting_out > s->waiting_in)		/* XXX - hack! */
+	{
+		while (s->waiting_out > s->waiting_in)
+		{
+			s->waiting_in++;
+			unlock_stack_frame();
+		}
 		s->waiting_out = s->waiting_in = 0;
+	}
 
 	destroy_waiting_channels(refnum);
 	destroy_server_channels(refnum);
@@ -2793,6 +2813,18 @@ void	server_close_internal (int refnum, const char *message, int soft_reset)
 				refnum, get_server_host(refnum), final_message);
 		new_free(&final_message);
 		s->des = new_close(s->des);
+
+		/*
+		 * Discard any pending /wait -cmd's -- sorry, you lose!
+		 */
+		while (s->start_wait_list)
+		{
+			WaitCmd *old = s->start_wait_list;
+			s->start_wait_list = old->next;
+			new_free(&old->stuff);
+			new_free((char **)&old);
+		}
+
 		set_server_state(refnum, SERVER_CLOSED);
 	}
 }
@@ -3258,7 +3290,7 @@ static void	server_is_unregistered (int refnum)
 
 int	is_server_active (int refnum)
 {
-	if (get_server(refnum))
+	if (!get_server(refnum))
 		return 0;
 
 	if (get_server_state(refnum) == SERVER_ACTIVE)
@@ -4166,6 +4198,12 @@ void	server_passive_wait (int i, const char *stuff)
 	if (!(s = get_server(i)))
 		return;
 
+	if (!is_server_registered(i))
+	{
+		say("WAIT -cmd: Cannot wait on disconnected server %d.", i);
+		return;
+	}
+
 	new_wait = (WaitCmd *)new_malloc(sizeof(WaitCmd));
 	new_wait->stuff = malloc_strdup(stuff);
 	new_wait->next = NULL;
@@ -4583,6 +4621,10 @@ static char *	get_server_005s (int refnum, const char *str)
  *	<other>	- The 'value' value most recently passed to
  *			set_server_005(refnum, setting, value);
  *		  THIS IS NOT YOUR STRING.  You must not modify it.
+ *
+ * Notes:
+ *	  Please remember that if the return value is a single space,
+ *	  that means the setting is valid but didn't have a value.
  */
 const char *	get_server_005 (int refnum, const char *setting)
 {
@@ -4626,7 +4668,8 @@ static OPTION_item *	new_005_item (int refnum, const char *setting)
  *	refnum 	- The server that sent us an 005 numeric
  *	setting - The variable name (the part before =)
  *	value 	- The value (the part after =)
- *	          If "value" is NULL or the empty string, it deletes "setting".
+ *		   NULL - Remove this setting
+ *		   <other> - Upsert this setting
  *
  * It is a practice in modern IRC for the server to provide the client
  * some information about its configuration so that the client can 
@@ -4634,17 +4677,15 @@ static OPTION_item *	new_005_item (int refnum, const char *setting)
  * numeric reply, which usually accompanies the VERSION reply.
  *
  * Example:
- *	:server.com 005 mynick mynick CHANTYPES=&# PREFIX=(ov)@+
+ *	:server.com 005 mynick mynick CHANTYPES=&# PREFIX=(ov)@+ EXCEPTS
  * Each of these parameters is divided into a "setting" (CHANTYPES, PREFIX) and
  * a "value".  The exact interpretation of the values is set by convention, and 
  * there isn't a form RFC that describes or requires them.  The client uses 
  * these values when they are provided to make better decisions.
  *
- * XXX - As a side effect, this function acts as a gatekeeper for flags that 
- * get set.  For now, we capture the CASEMAPPING setting to determine how we 
- * should treat lower and uppercase leters (RFC1459 says that {|} and [\] 
- * are equivalent, but ASCII says they're not.)   In theory, we should be 
- * handling this someplace else, but for now, we do it here.
+ * Every 005 setting needs to have a value, even if it doesn't have one.
+ * For example, EXCEPT does not have a value.  When a value is missing,
+ * you should use the 'space' global variable as a placeholder.
  *
  * XXX - It is probably a hack to call update_all_status() here, but I'm not 
  * sure if i care that badly.
@@ -4656,6 +4697,13 @@ void	set_server_005 (int refnum, char *setting, const char *value)
 
 	if (!(s = get_server(refnum)))
 		return;
+
+	if (!value)
+	{
+		destroy_an_option((OPTION_item *)remove_from_alist((&s->options), setting));
+		update_all_status();
+		return;
+	}
 
 	if (!(new_option = (OPTION_item *)alist_lookup((&s->options), setting, 0)))
 		if (!(new_option = new_005_item(refnum, setting)))
@@ -4732,7 +4780,7 @@ sorry_wrong_number:
  * $serverctl(GMATCH [group])		Wildcard match "group"
  *
  * $serverctl(REFNUM server-desc)	Lookup server by desc
- * $serverctl(MAX)			Maximum server refnum in use
+ * $serverctl(MAX)			Size of server list (max refnum + 1)
  * $serverctl(LAST_SERVER)		The last server to send us data
  * $serverctl(FROM_SERVER)		The current server
  *
@@ -5127,10 +5175,20 @@ char 	*serverctl 	(char *input)
 		} else if (!my_strnicmp(listc, "QUIT_MESSAGE", len)) {
 			set_server_quit_message(refnum, input);
 			RETURN_INT(1);
-		} else if (!my_strnicmp(listc, "SSL", len)) {
-			set_server_server_type(refnum, input);
-		} else if (!my_strnicmp(listc, "TLS", len)) {
-			set_server_server_type(refnum, input);
+		} else if (!my_strnicmp(listc, "SSL", len) || 
+			   !my_strnicmp(listc, "TLS", len)) {
+ 			if (!my_stricmp_any(input, "IRC-SSL", "1", "ON", 
+						    "YES", "TRUE"))  {
+				set_server_server_type(refnum, "IRC-SSL");
+				RETURN_INT(1);
+			}
+ 			else if (!my_stricmp_any(input, "IRC", "0", "OFF", 
+						    "NO", "FALSE"))  {
+				set_server_server_type(refnum, "IRC");
+				RETURN_INT(1);
+			}
+			else
+				RETURN_EMPTY;
 		} else if (!my_strnicmp(listc, "UMODE", len)) {
 			if (is_server_open(refnum) == 0) {
 				clear_user_modes(refnum);

@@ -602,4 +602,5 @@ $ Add $serverctl(GET|SET x CAP_HOLD y)
 * More graciously handle a sole % at the end of status format
 * Make /userhost -count with unreasonable values default to 5.
 * <<< End of LLM review suggestions
+* Fix about 4 dozen bugs found by LLM static code analysis.  Yay!
 

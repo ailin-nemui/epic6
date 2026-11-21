@@ -57,7 +57,19 @@
 static	char	putbuf[OBNOXIOUS_BUFFER_SIZE + 1];
 #endif
 
+#if 0
+/*
+ * I used to use a global 'putbuf' here as an optimziation.
+ * What sort of optimization?  Well, if you malloc_vsprintf() 
+ * into a string that is already big enough to hold it, it doesn't
+ * do a reallocation.  So in theory 'putbuf' would grow, and never
+ * need to be new_free()d, thus saving an allocation/free on every
+ * line of output.  However, that introduced recursion problems 
+ * because maybe you do output from within an /on yell without
+ * suppressing it or something.
+ */
 static	char *	putbuf = NULL;
+#endif
 
 
 /* 
@@ -102,6 +114,9 @@ void	redraw_all_screens (void)
 	int	old_os;
 	int	s_;
 
+	/* We need to ensure we catch any re-redraws while we're redrawing. */
+	need_redraw = 0;
+
 	old_os = output_screen;
 	for (s_ = 0; traverse_all_screens(&s_); )
 	{
@@ -125,7 +140,6 @@ void	redraw_all_screens (void)
 	redraw_input(-1, UPDATE_ALL);
 
 	output_screen = old_os;
-	need_redraw = 0;
 }
 
 /*
@@ -192,23 +206,19 @@ void	put_echo (const char *str)
  * Notes:
  *	Because put_it() honors window_display, the output will be
  *	shown only if the user is not suppressing it.
- *
- * Bogons:
- *	Regretably, this function still has a 10k size limit.
- *	I should do something about that.  The reason it still
- *	exists was because of ancient OSs that had problems with 
- *	floats in va_lists.
  */
 void	put_it (const char *format, ...)
 {
 	if (get_window_display() && format)
 	{
 		va_list args;
+		char *	putbuf_ = NULL;
 
 		va_start(args, format);
-		malloc_vsprintf(&putbuf, format, args);
+		malloc_vsprintf(&putbuf_, format, args);
 		va_end(args);
-		put_echo(putbuf);
+		put_echo(putbuf_);
+		new_free(&putbuf_);
 	}
 }
 
@@ -228,17 +238,19 @@ void	file_put_it (FILE *fp, const char *format, ...)
 	if (format)
 	{
 		va_list	args;
+		char *	putbuf_ = NULL;
 
 		va_start(args, format);
-		malloc_vsprintf(&putbuf, format, args);
+		malloc_vsprintf(&putbuf_, format, args);
 		va_end(args);
 		if (fp)
 		{
-			fputs(putbuf, fp);
+			fputs(putbuf_, fp);
 			fputs("\n", fp);
 		}
 		else if (get_window_display())
-			put_echo(putbuf);
+			put_echo(putbuf_);
+		new_free(&putbuf_);
 	}
 }
 
@@ -252,9 +264,6 @@ void	file_put_it (FILE *fp, const char *format, ...)
  * Notes:
  *	Because put_it() honors window_display, the output will be
  *	shown only if the user is not suppressing it.
- *
- * Bogons:
- *	Regretably, this function also has size limits.
  */
 static void 	vsay (const char *format, va_list args)
 {
@@ -264,6 +273,7 @@ static void 	vsay (const char *format, va_list args)
 		char *		extra = NULL;
 		char *		booya = NULL;
 		va_list		working_args;
+		char *		putbuf_ = NULL;
 
 		if ((str = get_string_var(BANNER_VAR)))
 		{
@@ -277,9 +287,10 @@ static void 	vsay (const char *format, va_list args)
 		malloc_vsprintf(&booya, format, working_args);
 		va_end(working_args);
 
-		malloc_sprintf(&putbuf, "%s %s", str, booya);
-		put_echo(putbuf);
+		malloc_sprintf(&putbuf_, "%s %s", str, booya);
+		put_echo(putbuf_);
 
+		new_free(&putbuf_);
 		new_free(&extra);
 		new_free(&booya);
 	}
@@ -295,9 +306,6 @@ static void 	vsay (const char *format, va_list args)
  * Notes:
  *	Because put_it() honors window_display, the output will be
  *	shown only if the user is not suppressing it.
- *
- * Bogons:
- *	Regretably, this function also has size limits.
  */
 void	say (const char *format, ...)
 {
@@ -319,20 +327,20 @@ void	say (const char *format, ...)
  *	  This is helpful for suppressing unwanted chatter.
  *	- Because this uses put_echo() and not put_it(), it will always
  *	  output the message unless the user vetos it.
- *
- * Bogons:
- *	Regretably, this function also has size limits.
  */
 void	yell (const char *format, ...)
 {
 	if (format)
 	{
 		va_list args;
+		char *	putbuf_ = NULL;
+
 		va_start(args, format);
-		malloc_vsprintf(&putbuf, format, args);
+		malloc_vsprintf(&putbuf_, format, args);
 		va_end(args);
-		if (do_hook(YELL_LIST, "%s", putbuf))
-			put_echo(putbuf);
+		if (do_hook(YELL_LIST, "%s", putbuf_))
+			put_echo(putbuf_);
+		new_free(&putbuf_);
 	}
 }
 
@@ -346,22 +354,22 @@ void	yell (const char *format, ...)
  * Notes:
  *	- Because this uses put_echo() and not put_it(), it will always
  *	  output the message, and the user cannot suppress it.
- *
- * Bogons:
- *	Regretably, this function also has size limits.
  */
 void	privileged_yell (const char *format, ...)
 {
 	if (format)
 	{
 		va_list args;
+		char *	putbuf_ = NULL;
+
 		va_start(args, format);
-		malloc_vsprintf(&putbuf, format, args);
+		malloc_vsprintf(&putbuf_, format, args);
 		va_end(args);
 
 		privileged_output++;
-		put_echo(putbuf);
+		put_echo(putbuf_);
 		privileged_output--;
+		new_free(&putbuf_);
 	}
 }
 
@@ -378,9 +386,6 @@ void	privileged_yell (const char *format, ...)
  *	  This is helpful for suppressing unwanted chatter.
  *	- Because this uses put_echo() and not put_it(), it will always
  *	  output the message unless the user vetos it.
- *
- * Bogons:
- *	Regretably, this function also has size limits.
  */
 void 	my_error (const char *format, ...)
 {
@@ -388,12 +393,14 @@ void 	my_error (const char *format, ...)
 	if (format)
 	{
 		va_list args;
+		char *	putbuf_ = NULL;
 
 		va_start(args, format);
-		malloc_vsprintf(&putbuf, format, args);
+		malloc_vsprintf(&putbuf_, format, args);
 		va_end(args);
-		do_hook(YELL_LIST, "%s", putbuf);
-		put_echo(putbuf);
+		if (do_hook(YELL_LIST, "%s", putbuf_))
+			put_echo(putbuf_);
+		new_free(&putbuf_);
 	}
 }
 
@@ -409,9 +416,6 @@ void 	my_error (const char *format, ...)
  *	  This is helpful for suppressing unwanted chatter.
  *	- Because this uses put_echo() and not put_it(), it will always
  *	  output the message unless the user vetos it.
- *
- * Bogons:
- *	Regretably, this function also has size limits.
  */
 void	debug (unsigned long flag, const char *format, ...)
 {
@@ -420,12 +424,13 @@ void	debug (unsigned long flag, const char *format, ...)
 		if (x_debug & flag)
 		{
 			va_list args;
+			char *	putbuf_ = NULL;
 
 			va_start(args, format);
-			malloc_vsprintf(&putbuf, format, args);
+			malloc_vsprintf(&putbuf_, format, args);
 			va_end(args);
-			if (do_hook(YELL_LIST, "%s", putbuf))
-				put_echo(putbuf);
+			if (do_hook(YELL_LIST, "%s", putbuf_))
+				put_echo(putbuf_);
 		}
 	}
 }
@@ -446,9 +451,6 @@ void	debug (unsigned long flag, const char *format, ...)
  *	- It also adds the "INFO --" badge.
  *	- The output is always output at level SYSERR
  *	- Like yell(), the user can veto the output with /on yell
- *
- * Bogons:
- *	Regretably, this function also has size limits.
  */
 static void     vsyserr (int server, const char *format, va_list args)
 {
@@ -459,6 +461,7 @@ static void     vsyserr (int server, const char *format, va_list args)
 			old_from_server,
 			i_set_from_server;
 	va_list		working_args;
+	char *		putbuf_ = NULL;
 
         if (!get_window_display() || !format)
 		return;
@@ -477,7 +480,7 @@ static void     vsyserr (int server, const char *format, va_list args)
 	va_copy(working_args, args);
 	malloc_vsprintf(&booya, format, working_args);
 	va_end(working_args);
-	malloc_sprintf(&putbuf, "%s INFO -- %s", str, booya);
+	malloc_sprintf(&putbuf_, "%s INFO -- %s", str, booya);
 
 	if (is_server_valid(server))
 	{
@@ -487,13 +490,14 @@ static void     vsyserr (int server, const char *format, va_list args)
 	}
 
 	l = set_context(from_server, -1, get_who_sender(), get_who_from(), LEVEL_SYSERR);
-	if (do_hook(YELL_LIST, "%s", putbuf))
-		put_echo(putbuf);
+	if (do_hook(YELL_LIST, "%s", putbuf_))
+		put_echo(putbuf_);
 	pop_context(l);
 
 	if (i_set_from_server)
 		from_server = old_from_server;
 
+	new_free(&putbuf_);
 	new_free(&extra);
 	new_free(&booya);
 }

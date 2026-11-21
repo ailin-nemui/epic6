@@ -1056,6 +1056,12 @@ static void	p_kick (const char *from, const char *comm, const char **arglist)
 				"(reason [%s]), which has no window!  "
 				"Removing the channel; will not try to auto-rejoin",
 				    from, channel, comment);
+
+			l = set_context(from_server, -1, from, channel, LEVEL_KICK);
+			if (do_hook(KICK_LIST, "%s %s %s %s", victim, from, 
+						check_channel_type(channel), comment))
+			pop_context(l);
+
 			remove_channel(channel, from_server);
 			update_all_status();
 			return;

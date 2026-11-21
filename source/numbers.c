@@ -280,23 +280,33 @@ void 	numbered_command (const char *from, const char *comm, char const **args)
 	case 005:
 	{
 		int	arg;
-		char	*set, *value;
 
-		for (arg = 0; args[arg] && !strchr(args[arg], ' '); arg++) {
+		/*
+		 * See https://datatracker.ietf.org/doc/html/draft-brocklesby-irc-isupport-01
+		 * 005 arguments are of the form:
+		 *	FOO
+		 *	FOO=val
+		 *	-FOO
+		 * That's it.  FOO must be upperacse.
+		 *
+		 * 005s will usually include a final param like "are supported by this server".
+		 * We choose to process any 005 argument that contains no spaces.
+		 */
+		for (arg = 0; args[arg] && !strchr(args[arg], ' '); arg++) 
+		{
+			char *	set;
+			char *	value;
+
 			set = LOCAL_COPY(args[arg]);
-			value = strchr(set, '=');
-			if (value && *value) 
+			if ((value = strchr(set, '=')))
 				*value++ = 0;
 
-			if (*set == '+')	/* Parameter append */
-			{
-				const char *ov = get_server_005(from_server, ++set);
-				value = malloc_strdup2(ov, value);
-				set_server_005(from_server, set, value);
-				new_free(&value);
-				continue;
-			}
-
+			/*
+			 * The "value" argument serves several purposes:
+			 * 	NULL    - Remove this 005
+			 *	space   - This 005 is valid but has no value
+			 *	<other> - This 005 is valid and has this value
+			 */
 			if (*set == '-')	/* Parameter removal */
 				set_server_005(from_server, ++set, NULL);
 			else if (value && *value)
