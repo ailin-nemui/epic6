@@ -4704,9 +4704,9 @@ void	set_server_005 (int refnum, char *setting, const char *value)
 	 * If you want to remove a setting, pass in value = NULL.
 	 * If you pass in anything else (even if it's a zero length string)
 	 * then it becomes the value.  By convention, we pass in a "space"
-	 * a one-byte-long containing a 0x20) to mean "no value", so I think
-	 * you should probably do that.  But if you pass in a zero length 
-	 * value, it's probably all the same.
+	 * a one-byte-long string containing a 0x20) to mean "no value", so 
+	 * I think you should probably do that.  But if you pass in a zero 
+	 * length value, it's probably all the same.
 	 */
 	if (!value)
 	{
@@ -4714,6 +4714,13 @@ void	set_server_005 (int refnum, char *setting, const char *value)
 		update_all_status();
 		return;
 	}
+
+	/*
+	 * Look -- scripts get [] when a value is missing; or when it has no value.
+	 * For this reason, we always ensure that a "set but no value" gets a space.
+	 */
+	if (!strlen(value))
+		value = space;
 
 	if (!(new_option = (OPTION_item *)alist_lookup((&s->options), setting, 0)))
 		if (!(new_option = new_005_item(refnum, setting)))

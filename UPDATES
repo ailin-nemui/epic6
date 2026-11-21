@@ -6,7 +6,7 @@ EPIC6-0.0.1
 	But that's really foul.  Doesn't it make more sense to do this?
 		$serverctl(SET n 005 -VAR)
 	So this means i changed the behavior of 
-		$saerverctl(SET n 005 VAR) 
+		$serverctl(SET n 005 VAR) 
 	to mean it sets VAR, but to an empty value.
 
 *** News 10/31/2026 -- New /SET SSL_MIN_VERSION (default "1.2")
