@@ -2547,7 +2547,7 @@ const 	char 	*words;
 			 * the end of the line, then do not do any more of
 			 * the following handling.  Just punt right here.
 			 */
-			if (ptr[1] == 0)
+			if (*ptr == 0)
 				break;		/* stop all processing */
 
 			/*
@@ -5355,20 +5355,20 @@ int	screen_windows_squeeze (int screen_)
 {
 	Screen *s = get_screen_by_refnum(screen_);
 	int	location;
+	int	dest;
 
 	if (!s)
 		return 0;
 
+	dest = 0;
 	for (location = 0; location <= MAX_WINDOWS_ON_SCREEN; location++)
 	{
-		/* Squeeze both 0 and -1 */
-		if (s->_windows[location].window <= 0)
-		{
-			int	squeezer;
-			for (squeezer = location; squeezer < MAX_WINDOWS_ON_SCREEN; squeezer++)
-				s->_windows[squeezer] = s->_windows[squeezer + 1];
-		}
+		if (s->_windows[location].window > 0)
+			s->_windows[dest++] = s->_windows[location];
 	}
+	for (; dest <= MAX_WINDOWS_ON_SCREEN; dest++)
+		s->_windows[dest].window = -1;
+
 	return 1;
 }
 

@@ -733,6 +733,9 @@ static void	delete_window_contents (int window_)
 		strlcpy(buffer, ltoa(window->user_refnum), BIG_BUFFER_SIZE);
 	oldref = window->user_refnum;
 
+	if (window->log_fp)
+		do_log(0, NULL, &window->log_fp);
+
 	/*
 	 * Clean up after the window's internal data.
 	 */
@@ -755,6 +758,16 @@ static void	delete_window_contents (int window_)
 	new_free(&window->name);
 	new_free(&window->uuid);
 	new_free(&window->original_server_string);
+	new_free(&window->notify_name);
+	new_free(&window->log_rewrite);
+	new_free(&window->log_mangle_str);
+	new_free(&window->status.prefix_when_current);
+	new_free(&window->status.prefix_when_not_current);
+	for (i = 0; i < 11; i++)
+	{
+		new_free(&window->activity_data[i]);
+		new_free(&window->activity_format[1]);
+	}
 
 	/* Delete the indicator if it's not already in the logical display */
 	if (window->scrollback_indicator->prev == NULL &&
@@ -775,6 +788,7 @@ static void	delete_window_contents (int window_)
 			new_free((char **)&window->top_of_scrollback);
 			window->display_buffer_size--;
 			window->top_of_scrollback = next;
+			window->top_of_scrollback->prev = NULL;
 		}
 		window->display_ip = NULL;
 		window->clear_point = NULL;
@@ -804,7 +818,7 @@ static void	delete_window_contents (int window_)
 
 	/* Adjust any active output contexts pointing at this window to point
 	 * somewhere sensible instead. */
-	if (current_window_ < 1)
+	if (current_window_ >= 1)
 		adjust_context_windows(window->refnum, current_window_);
 
 	/* 
@@ -1355,7 +1369,7 @@ int	get_window_by_screen_row (int screen_, int row)
 
 		if (!(w = get_window_by_refnum_direct(window_)))
 			continue;
-		if (w->top < row && w->bottom > row)
+		if (w->top < row && row <= w->bottom)
 			return w->refnum;
 	}
 	return -1;
@@ -1829,7 +1843,7 @@ static 	void 	resize_window (int how, int window_, int offset)
 		offset -= get_window_display_lines(window_);
 
 	other_ = window_;
-	do
+	for (;;)
 	{
 		if (get_window_next(other_) != -1)
 			other_ = get_window_next(other_);
@@ -1844,8 +1858,9 @@ static 	void 	resize_window (int how, int window_, int offset)
 
 		if (get_window_fixed_size(other_))
 			continue;
+		if (get_window_display_lines(other_) >= offset)
+			break;
 	}
-	while (get_window_display_lines(other_) < offset);
 
 	window_size = get_window_display_lines(window_) + offset;
 	other_size = get_window_display_lines(other_) - offset;
@@ -3011,7 +3026,9 @@ char *	get_window_status_line (int refnum, int line)
 
 	if ((the_window = get_window_by_refnum_direct(refnum)))
 	{
-		if (line > the_window->status.number)
+		if (line < 0 || line > 2)
+			return NULL;
+		if (!the_window->status.line[line].result)
 			return NULL;
 
 		return denormalize_string(the_window->status.line[line].result);
@@ -6198,7 +6215,7 @@ WINDOWCMD(kill_others)
 	if (!args)
 		return refnum;
 
-	if (get_window_screennum(refnum) < 0)
+	if (get_window_screennum(refnum) >= 0)
 		tmp_ = get_screen_window_list(get_window_screennum(refnum));
 	else
 		tmp_ = get_invisible_list();
@@ -6458,8 +6475,6 @@ WINDOWCMD(lister)
 			continue;
 		if (tmp->name && (strlen(tmp->name) > (size_t)len))
 			len = strlen(tmp->name);
-		else
-			len = 6;	/* Again, Whatever. */
 
 		arg_refnum_count++;
 	}
@@ -6767,9 +6782,11 @@ WINDOWCMD(merge)
 		{
 			List *h;
 
-			h = window->nicks;
-			window->nicks = h->next;
-			add_item_to_list(&tmp->nicks, h);
+			while ((h = window->nicks))
+			{
+				window->nicks = h->next;
+				add_item_to_list(&tmp->nicks, h);
+			}
 		}
 
 		/* * */
@@ -7315,10 +7332,11 @@ WINDOWCMD(pop)
 		if (!(win = get_window_by_refnum_direct(stack_refnum)))
 			continue;
 
-		if (get_window_screennum(win->refnum) < 0)
+		if (get_window_screennum(win->refnum) >= 0)
 			set_screens_current_window(get_window_screennum(win->refnum), win->refnum);
 		else
 			show_window(win->refnum);
+		break;
 	}
 
 	if (!get_screen_window_stack(get_window_screennum(window->refnum)) && !win)
@@ -7874,7 +7892,7 @@ WINDOWCMD(scroll_lines)
 		{
 			say("Maximum lines that may be scrolled is %d [%d]", 
 				window->display_lines, new_value);
-			new_value = get_window_display_lines(current_window_);
+			new_value = window->display_lines;
 		}
 
 		window->scroll_lines = new_value;
@@ -9255,6 +9273,9 @@ static int	flush_scrollback_after (int window_, int abandon)
 		next_line = curr_line->next;
 		if (abandon)
 			dont_need_lastlog_item(window->refnum, curr_line->linked_refnum);
+		/* Everything after the /clear is going away */
+		if (curr_line == window->clear_point)
+			window->clear_point = window->display_ip;
 		delete_display_line(curr_line);
 		window->display_buffer_size--;
 		curr_line = next_line;
@@ -10168,7 +10189,7 @@ char 	*windowctl 	(char *input)
 	    } else if (!my_strnicmp(listc, "SWAPPABLE", len)) {
 		RETURN_INT(w->swappable);
 	    } else if (!my_strnicmp(listc, "SCROLLADJ", len)) {
-		RETURN_INT(w->swappable);
+		RETURN_INT(w->scrolladj);
 	    } else if (!my_strnicmp(listc, "SCROLL_LINES", len)) {
 		RETURN_INT(w->scroll_lines);
 	    } else if (!my_strnicmp(listc, "DECEASED", len)) {

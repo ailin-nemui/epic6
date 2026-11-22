@@ -342,6 +342,9 @@ static void	build_status_format (Status *s, int k)
 			raw = endptr + 1;
 		}
 
+		/* A trailing '%' (or '%{n}') has no key -- don't walk past the nul */
+		if (!raw)
+			break;
 		key = *raw++;
 
 		/* Choke once we get to the maximum number of expandos */

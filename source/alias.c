@@ -716,6 +716,14 @@ ArgList	*parse_arglist (char *arglist)
 		if (!(varname = next_arg(this_term, &this_term)))
 			continue;
 
+		/* vars[] must have room for the terminating NULL */
+		if (arg_count >= 31)
+		{
+			yell("Too many arguments in argument list (max 31); "
+			     "ignoring [%s] and the rest", varname);
+			break;
+		}
+
 		args->types[arg_count] = WORD;
 		if (!my_stricmp(varname, "void")) {
 			args->void_flag = 1;
@@ -2350,6 +2358,7 @@ int	make_local_stack 	(const char *name)
 #ifdef MAX_STACK_FRAMES
 	if (wind_index >= MAX_STACK_FRAMES)
 	{
+		wind_index--;		/* We did not make a frame */
 		system_exception++;
 		return 0;
 	}
@@ -2529,7 +2538,7 @@ static char *	get_variable_with_args (const char *str, const char *args)
 	else if (local == 1)
 		(void) 0;
 
-	if (ret == NULL && ((alias = lookup_symbol(name)) != NULL))
+	if (ret == NULL && local != 1 && ((alias = lookup_symbol(name)) != NULL))
 	{
 		if (alias->user_variable)
 			copy = 1, ret = alias->user_variable;
@@ -2543,7 +2552,7 @@ static char *	get_variable_with_args (const char *str, const char *args)
 		copy = 0;
 */
 
-	if (ret == NULL)
+	if (ret == NULL && local != 1)
 		copy = 1, ret = getenv(str);
 
 	if (ret == NULL)
@@ -2682,6 +2691,16 @@ static	int maxret = 0;
 				alias = find_local_alias(listc, &a_list);
 			else 
 				alias = lookup_symbol(listc);
+
+			/*
+			 * One Symbol holds the ASSIGN, ALIAS, and builtins.
+			 * all having the same name.  It only "exists" in the
+			 * namespace we were asked about if that part is set.
+			 */
+			if (alias && list == COMMAND_ALIAS && !alias->user_command)
+				alias = NULL;
+			else if (alias && list != COMMAND_ALIAS && !alias->user_variable)
+				alias = NULL;
 
 			if (alias)
 			{

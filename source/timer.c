@@ -187,7 +187,13 @@ BUILT_IN_COMMAND(timercmd)
 		    return;
 		}
 
-		domref = atol(ptr);
+		/*
+		 * WINDOW timers store the window's internal refnum, but the
+		 * user gives us a user refnum (or name).  Translate it if the
+		 * window still exists; otherwise use the number as given.
+		 */
+		if ((domref = lookup_window(ptr)) < 1)
+			domref = atol(ptr);
 		remove_timers_by_domref(WINDOW_TIMER, domref);
 		return;
 	    }
@@ -1113,7 +1119,7 @@ void 	ExecuteTimers (void)
 		}
 		else if (current->domain == WINDOW_TIMER)
 		{
-		    if (get_window_refnum(current->domref) < 1)
+		    if (!window_is_valid(current->domref))
 		    {
 			if (current->cancelable)
 			    goto advance;
@@ -1237,7 +1243,8 @@ char *	timerctl (char *input)
 		} else if (!my_strnicmp(listc, "WINDOW", len)) {
 			if (t->domain != WINDOW_TIMER)
 				RETURN_INT(-1);
-			RETURN_INT(t->domref);
+			if (window_is_valid(t->domref))
+				RETURN_INT(get_window_user_refnum(t->domref));
 		} else if (!my_strnicmp(listc, "PACKAGE", len)) {
 			RETURN_STR(t->package);
 		}
@@ -1288,6 +1295,12 @@ char *	timerctl (char *input)
 
 			GET_INT_ARG(refnum, input);
 			t->domain = WINDOW_TIMER;
+			/* 
+			 * The user would usually supply a user refnum,
+			 * but domref should be an internal refnum.
+			 */
+			if (window_is_valid(refnum))
+				refnum = get_window_refnum(refnum);
 			t->domref = refnum;
 		} else if (!my_strnicmp(listc, "PACKAGE", len)) {
 			malloc_strcpy(&t->package, input);

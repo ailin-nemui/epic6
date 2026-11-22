@@ -146,6 +146,7 @@ static void	delete_logfile (Logfile *log)
 
 	new_free(&log->rewrite);
 	new_free(&log->mangle_desc);
+	new_free((char **)&log);
 }
 
 static Logfile *	get_log_by_desc (const char *desc)
@@ -297,6 +298,11 @@ LOGFILE(add)
 				say("%s already on log refnum list", arg);
 				break;
 			}
+		    }
+		    if (i < MAX_TARGETS)
+		    {
+			arg = ptr;		/* Already there -- next one */
+			continue;
 		    }
 		    for (i = 0; i < MAX_TARGETS; i++)
 		    {
@@ -467,12 +473,15 @@ LOGFILE(name)
                 say("You must specify a name for the logfile!");
 	else
         {
-                /* /log name -  unsets the window name */
+		/*
+		 * /log name - resets the name to the default (the refnum)
+		 * Every log must have a name; name lookups don't expect NULL.
+		 */
                 if (!strcmp(arg, "-"))
-                        new_free(&log->name);
+			malloc_sprintf(&log->name, "%d", log->refnum);
 
                 /* /log name to existing name -- ignore this. */
-                else if (log->name && (my_stricmp(log->name, arg) == 0))
+                else if (my_stricmp(log->name, arg) == 0)
                         return log;
 
                 else if (is_logfile_name_unique(arg))
@@ -559,7 +568,8 @@ LOGFILE(remove)
 	        if ((ptr = strchr(arg, ',')) != NULL)
 			*ptr++ = 0;
 
-		if (log->type == LOG_TARGETS)
+		/* LOG_WINDOWS keeps its windows in 'targets' like LOG_TARGETS */
+		if (log->type == LOG_TARGETS || log->type == LOG_WINDOWS)
 		{
 		    if ((new_nl = remove_from_list(&log->targets, arg)))
 		    {
@@ -570,9 +580,14 @@ LOGFILE(remove)
 		    else
 			say("%s is not on the list for this log!", arg);
 		}
-		else if (log->type == LOG_SERVERS || log->type == LOG_WINDOWS)
+		else if (log->type == LOG_SERVERS)
 		{
-		    int refnum = my_atol(ptr);
+		    int refnum;
+
+		    if (!my_strnicmp("ALL", arg, 1))
+			refnum = NOSERV;
+		    else
+			refnum = my_atol(arg);
 
 		    for (i = 0; i < MAX_TARGETS; i++)
 		    {

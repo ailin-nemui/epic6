@@ -343,7 +343,7 @@ static int	dec_hooklist (int n)
 	if (n < 1)
 	{
 		size = hooklist_size -1;
-		while (hooklist[size] == NULL)
+		while (size >= 0 && hooklist[size] == NULL)
 			size--;
 		n = hooklist_size - size - 1;
 	}
@@ -558,6 +558,11 @@ static void remove_hook (int which, char *nick, int sernum, int quiet)
 			destroy_arglist(&(tmp->arglist));
 		tmp->next = NULL;
 		
+		/* $hookctl() looks hooks up by userial - don't leave it dangling */
+		if (tmp->userial >= 0 && tmp->userial < hooklist_size &&
+				hooklist[tmp->userial] == tmp)
+			hooklist[tmp->userial] = NULL;
+
 		new_free((char **)&tmp);
 	}
 	hook_functions[which].list = top_;

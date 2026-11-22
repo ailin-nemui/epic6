@@ -1215,6 +1215,13 @@ BUILT_IN_FUNCTION(function_left, input)
 		number = -1;
 		text = NULL;
 		parse_kwargs(kwargs, input);
+		/* XXX I do not like this at all */
+		if (text)
+		{
+			char *kwtext = text;
+			text = LOCAL_COPY(kwtext);
+			new_free(&kwtext);
+		}
 	}
 	else
 	{
@@ -1296,6 +1303,12 @@ BUILT_IN_FUNCTION(function_right, input)
 		number = -1;
 		text = NULL;
 		parse_kwargs(kwargs, input);
+		if (text)
+		{
+			char *kwtext = text;
+			text = LOCAL_COPY(kwtext);
+			new_free(&kwtext);
+		}
 	}
 	else
 	{
@@ -1315,15 +1328,15 @@ BUILT_IN_FUNCTION(function_right, input)
 	char *		s;		/* Pointer at next CP */
 	ptrdiff_t	offset;
 
-	total = quick_code_point_count(input);
+	total = quick_code_point_count(text);
 
 	/* Return the whole string if it's "short" */
 	if (number >= total)
-		RETURN_STR(input);
+		RETURN_STR(text);
 
 	/* Skip the first 'ignores' CPs */
 	ignores = total - number;
-	s = input;
+	s = text;
 	while ((code_point = next_code_point2(s, &offset, 0)))
 	{
 		/* Invalid CPs count as 1, + we skip them. */
@@ -1386,6 +1399,12 @@ BUILT_IN_FUNCTION(function_mid, input)
 		number = -1;
 		text = NULL;
 		parse_kwargs(kwargs, input);
+		if (text)
+		{
+			char *kwtext = text;
+			text = LOCAL_COPY(kwtext);
+			new_free(&kwtext);
+		}
 	}
 	else
 	{
@@ -4205,7 +4224,7 @@ BUILT_IN_FUNCTION(function_unicode, word)
 		s += offset;
 	}
 
-	return aboo;
+	RETURN_MSTR(aboo);
 }
 
 /*
@@ -4666,6 +4685,7 @@ BUILT_IN_FUNCTION(function_unlink, words)
 	Filename expanded;
 	int 	failure = 0;
 
+	memset(expanded, 0, sizeof(expanded));
 	while (words && *words)
 	{
 		char *fn = new_next_arg(words, &words);
@@ -4703,6 +4723,7 @@ BUILT_IN_FUNCTION(function_rmdir, words)
 	Filename expanded;
 	int 	failure = 0;
 
+	memset(expanded, 0, sizeof(expanded));
 	while (words && *words)
 	{
 		char *fn = new_next_arg(words, &words);
@@ -4732,7 +4753,7 @@ BUILT_IN_FUNCTION(function_truncate, words)
 
 	if (num < 0)
 	{
-		float	foo;
+		double	foo;
 		int	end;
 
 		snprintf(format, 1024, "%%.%de", -num-1);
@@ -5214,7 +5235,7 @@ static int num_sort_it (const void *val1, const void *val2)
 		v1 = strtoimax(oneptr, &oneptr_result, 0);
 		v2 = strtoimax(twoptr, &twoptr_result, 0);
 		if (v1 != v2)
-			return v1 - v2;
+			return (v1 < v2) ? -1 : 1;
 		oneptr = oneptr_result;
 		twoptr = twoptr_result;
 	}
@@ -5298,6 +5319,7 @@ BUILT_IN_FUNCTION(function_mkdir, words)
 	Filename expanded;
 	int 	failure = 0;
 
+	memset(expanded, 0, sizeof(expanded));
 	while (words && *words)
 	{
 		char *fn = new_next_arg(words, &words);
@@ -5305,7 +5327,7 @@ BUILT_IN_FUNCTION(function_mkdir, words)
 			fn = words, words = NULL;
 		if (normalize_filename(fn, expanded))
 			failure++;
-		if (mkdir(expanded, 0777))
+		else if (mkdir(expanded, 0777))
 			failure++;
 	}
 
@@ -7888,9 +7910,20 @@ BUILT_IN_FUNCTION(function_joinstr, input)
 		freeit[numvars] = vals[numvars] = get_variable(var);
 	}
 
-	/* I'm a little confused by this */
+	/*
+	 * Each pass takes the next word from every variable and joins
+	 * them with 'sep'.  Stop when every variable is exhausted.
+	 */
+	for (;;)
 	{
 		char *	sub = NULL;
+		int	more = 0;
+
+		for (varidx = 0; varidx < numvars; varidx++)
+			if (vals[varidx] && *vals[varidx])
+				more = 1;
+		if (!more)
+			break;
 
 		/* So now 'varidx' contains the number of variables we are joining. */
 		for (varidx = 0; varidx < numvars; varidx++)
@@ -8458,6 +8491,10 @@ BUILT_IN_FUNCTION(function_strptime, input)
 
 	GET_DWORD_ARG(format, input);
 
+	/* strptime() only fills in the fields named in 'format' */
+	memset(&timeptr, 0, sizeof(timeptr));
+	timeptr.tm_isdst = -1;
+
 	/* strptime() is required by Issue 5 */
 	if (!(strptime(input, format, &timeptr)))
 		RETURN_EMPTY;
@@ -8846,7 +8883,7 @@ static void explode_json_object (const char *var, cJSON *item)
 {
 	if (cJSON_IsFalse(item))
 		add_var_alias(var, "0", 0);
-	else if (cJSON_IsFalse(item))
+	else if (cJSON_IsTrue(item))
 		add_var_alias(var, "1", 0);
 	else if (cJSON_IsNull(item))
 		add_var_alias(var, NULL, 0);

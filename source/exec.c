@@ -231,12 +231,21 @@ static void 		do_exec (int fd)
 		{
 			handle_filedesc(proc, &proc->p_stdout, 
 					EXEC_PROMPT_LIST, EXEC_LIST);
+
+			/*
+			 * The /ON EXEC hook may have run a tested io() loop
+			 * (eg, /WAIT) that reaped and freed this process.
+			 */
+			if (i >= process_list_size || process_list[i] != proc)
+				continue;
 		}
 
 		if (proc->p_stderr != -1 && proc->p_stderr == fd)
 		{
 			handle_filedesc(proc, &proc->p_stderr,
 					EXEC_PROMPT_LIST, EXEC_ERRORS_LIST);
+			if (i >= process_list_size || process_list[i] != proc)
+				continue;
 		}
 
 		if (proc->lines_limit)
@@ -1569,7 +1578,10 @@ BUILT_IN_COMMAND(execcmd)
 		else if (my_strnicmp(flag, "-CLOSEOUT", len) == 0)
 			exec_close_out(process);
 		else if (my_strnicmp(flag, "-IN", len) == 0)
-			text_to_process(process->logical_desc, extra_args, 1);
+			text_to_process(process->logical_desc ?
+					   process->logical_desc :
+					   process->refnum_desc,
+					extra_args, 1);
 
 		else if (my_strnicmp(flag, "-NAME", len) == 0)
 		{

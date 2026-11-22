@@ -1836,18 +1836,19 @@ int	do_expire_lastlog_entries (void *__U(ignored))
 
 static void	expire_lastlog_entries (void)
 {
-	Lastlog *l;
+	Lastlog *l, *next;
 	time_t	nowtime;
 
 	time(&nowtime);
-	for (l = lastlog_oldest; l; l = l->newer)
+	for (l = lastlog_oldest; l; l = next)
 	{
+		/* remove_lastlog_item() only unlinks 'l' itself */
+		next = l->newer;
+
 		if (l->expires > 0 && l->expires <= nowtime) 
 		{
 			window_scrollback_needs_rebuild(l->window);
 			remove_lastlog_item(l);
-			if (!(l = lastlog_oldest))	/* Start over */
-				break;
 		}
 	}
 }
