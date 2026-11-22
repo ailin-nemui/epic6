@@ -766,7 +766,7 @@ static void	delete_window_contents (int window_)
 	for (i = 0; i < 11; i++)
 	{
 		new_free(&window->activity_data[i]);
-		new_free(&window->activity_format[1]);
+		new_free(&window->activity_format[i]);
 	}
 
 	/* Delete the indicator if it's not already in the logical display */
@@ -788,7 +788,6 @@ static void	delete_window_contents (int window_)
 			new_free((char **)&window->top_of_scrollback);
 			window->display_buffer_size--;
 			window->top_of_scrollback = next;
-			window->top_of_scrollback->prev = NULL;
 		}
 		window->display_ip = NULL;
 		window->clear_point = NULL;
@@ -9138,6 +9137,7 @@ int	trim_scrollback (int window_)
 
 		delete_display_line(window->top_of_scrollback);
 		window->top_of_scrollback = next;
+		window->top_of_scrollback->prev = NULL;
 		window->display_buffer_size--;
 	}
 

@@ -343,7 +343,7 @@ static void	build_status_format (Status *s, int k)
 		}
 
 		/* A trailing '%' (or '%{n}') has no key -- don't walk past the nul */
-		if (!raw)
+		if (!*raw)
 			break;
 		key = *raw++;
 
