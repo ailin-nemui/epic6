@@ -430,7 +430,7 @@ static int	sdbm__getdbit (SDBM *db, long dbit)
 	dirb = c / DBLKSIZ;
 
 	if (dirb != db->dirbno) {
-		(void)memset(db->dirbuf, 0, PBLKSIZ);		/* A short read is unset bigs */
+		(void)memset(db->dirbuf, 0, DBLKSIZ);		/* A short read is unset bigs */
 		if (lseek(db->dirf, OFF_DIR(dirb), SEEK_SET) < 0
 		    || read(db->dirf, db->dirbuf, DBLKSIZ) < 0)
 			return 0;
@@ -449,7 +449,7 @@ static int	sdbm__setdbit (SDBM *db, long dbit)
 	dirb = c / DBLKSIZ;
 
 	if (dirb != db->dirbno) {
-		(void)memset(db->dirbuf, 0, PBLKSIZ);		/* A short read is unset bigs */
+		(void)memset(db->dirbuf, 0, DBLKSIZ);		/* A short read is unset bigs */
 		if (lseek(db->dirf, OFF_DIR(dirb), SEEK_SET) < 0
 		    || read(db->dirf, db->dirbuf, DBLKSIZ) < 0)
 			return 0;
