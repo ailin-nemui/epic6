@@ -100,7 +100,7 @@ int	debuglog (const char *format, ...)
 		memset(&tm, 0, sizeof(tm));
 		localtime_r(&sec, &tm);
 		strftime(timebuf, 10240, "%F %T", &tm);
-		fprintf(debuglogf, "[%s.%04ld] ", timebuf, (long)xnow.tv_nsec / 1000000);
+		fprintf(debuglogf, "[%s.%03ld] ", timebuf, (long)xnow.tv_nsec / 1000000);
 
                 va_start(args, format);
                 vfprintf(debuglogf, format, args);

@@ -606,3 +606,4 @@ $ Add $serverctl(GET|SET x CAP_HOLD y)
 * Fix about 4 dozen bugs found by LLM static code analysis.  Yay!
 * Fix 40 more bugs found by LLM static code analysis.
 * Fix another 56 bugs found by LLM static code analysis.
+* Fix 55 more bugs found by LLM static code analysis.

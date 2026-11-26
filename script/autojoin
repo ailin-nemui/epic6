@@ -43,7 +43,7 @@ alias join {
     };
     if ((:wch = winchan($ch $servernum())) != -1) {
       ^window swap $wch;
-      break;
+      continue;
     };
     if (k == [] && (:gr = servergroup()) != []) {
       @ :k = word(1 $channels[$encode($gr)][$encode($ch)]);

@@ -849,6 +849,10 @@ const char *	prompt;
 					IND_LEFT_LEN -
 					IND_RIGHT_LEN;
 
+			/* A long prompt on a narrow screen can leave no room */
+			if (zone_length < 1)
+				zone_length = 1;
+
 			/*
 			 * Our new ZONE is rounded down from however
 			 * many columns we have left by how many we can

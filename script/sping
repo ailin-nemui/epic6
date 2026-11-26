@@ -286,7 +286,7 @@ alias timeout_vping (ping_id, server) {
 
 on #^connect 105 "*" {
 	@:refnum = servernum($0);
-	@:vpings[$refnum] = [];
+	@vpings[$refnum] = [];
 
 	@sping_list = remove_matching_pings(3 $refnum 5 $sping_list);
 };
@@ -301,7 +301,7 @@ on ^pong "*" {
 
 on #^server_lost 105 "*" {
 	@:refnum = [$0];
-	@:vpings[$refnum] = [];
+	@vpings[$refnum] = [];
 
 	@sping_list = remove_matching_pings(3 $refnum 5 $sping_list);
 }

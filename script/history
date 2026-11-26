@@ -256,7 +256,7 @@ fe (P [OA [[A) hh {
 	@ :find = after(! $0);
 	if (isnumber($find)) {
 		if (:found = getitem(array.history $find)) {
-			xtype -l $restw(1 $found)${*1 ? "$1-" : ""};
+			xtype -l $restw(1 $found)${*1 ? " $1-" : ""};
 		} else {
 			xecho -b -c No such history entry: $find;
 		};
@@ -300,6 +300,9 @@ set history_circleq on;
 
 addset history_persistent bool {
 	if (*0 == 'on') {
+		if (!numitems(array.history) && fexist("$getset(history_save_file)") == 1) {
+			@ historyctl(read $getset(history_save_file));
+		};
 		^on #-exit 2 "*" {
 			@ historyctl(save $getset(history_save_file));
 		};

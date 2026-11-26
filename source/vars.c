@@ -384,6 +384,12 @@ typedef void (*SetFunc) (void *);
  * For those things not defined in config.h, a hardcoded default value is found here!
  *
  * This can only be called once, at client boostrap time.
+ *
+ * You may be asking "what's the deal with (SetFunc)0"?
+ * While NULL can be used as a pointer-to-function, passing NULL as a pointer-to-function
+ * to a function that uses va_args apparently is undefined behavior, and the safest way to 
+ * avoid that is to cast 0 to the required type.  I didn't confirm that -- some checker tool 
+ * once told me not to use NULL here so i stopped using NULL here.
  */
 void 	init_variables_stage1 (void)
 {

@@ -6,13 +6,17 @@
 # file format....
 #
 alias dbmdump (filename, ...) {
-	@ :dbm = dbmctl(OPEN STD $filename);
+	if ((:dbm = dbmctl(OPEN_READ STD $filename)) < 0) {
+		echo $filename - could not open: $dbmctl(ERROR -1);
+		return;
+	};
 	@ :key = dbmctl(NEXT_KEY $dbm 1);
 	do
 	{
 		@ :value = dbmctl(READ $dbm $key);
-		echo $filename - $key - $db = $value;
+		echo $filename - $key = $value;
 	}
 	while ((key = dbmctl(NEXT_KEY $dbm 0)));
+	@dbmctl(CLOSE $dbm);
 };
 

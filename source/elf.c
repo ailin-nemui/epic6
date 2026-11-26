@@ -158,9 +158,10 @@ static int	archive_fopen(struct epic_loadfile *elf, char *filename, const char *
 	}
 
 	// 5. Process the archive stream contents
+	/* find_in_archive() closes and frees elf->a when it fails */
 	if (strstr(safet, "/") != NULL) { /* specific file provided */
 	    if (!find_in_archive(elf->a, &elf->entry, extra, do_error)) {
-		archive_read_free(elf->a);
+		elf->a = NULL;
 		return 0; 
 	    }
 	} else { 
@@ -168,7 +169,7 @@ static int	archive_fopen(struct epic_loadfile *elf, char *filename, const char *
 	    if (!find_in_archive(elf->a, &elf->entry, ".ircrc", do_error)) {
 		if (do_error) 
 			yell("No .ircrc in the zip file specified");
-		archive_read_free(elf->a);
+		elf->a = NULL;
 		return -1;
 	    }
 	}
@@ -224,7 +225,7 @@ int	epic_fgetc(struct epic_loadfile *elf)
     else if ((elf->a)!=NULL) {
         ret=archive_read_data(elf->a, &c, 1);
         if (ret>0) {
-            return c;
+            return (int)(unsigned char)c;
         } else {
             elf->eof=1;
             return EOF;

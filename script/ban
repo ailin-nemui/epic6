@@ -7,7 +7,7 @@ LOAD massmode;
 #
 # Ban <nick> from [channel] (default $C), then kick them.
 ALIAS KICKBAN (ARGS) {
-	@ :CHAN = ISCHANNEL($WORD(0 ARGS)) ? SHIFT(ARGS) : C,
+	@ :CHAN = ISCHANNEL($WORD(0 $ARGS)) ? SHIFT(ARGS) : C,
 	  :NICK = SHIFT(ARGS),
 	  :REASON = ARGS;
 

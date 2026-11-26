@@ -77,7 +77,7 @@ alias topicbar.off (list default $winrefs())
 	fe ($list) win
 	{
 		window $win toplines 0;
-		window $win topline 0;
+		window $win topline 1 -;
 	};
 };
 alias topicbar.winupdate (list default $winrefs())

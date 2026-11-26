@@ -130,6 +130,7 @@ int	open_file_for_read (const char *filename)
 	if (sb.st_mode & 0111)
 	{
 		say("Cannot open %s -- executable file", filename);	
+		epic_fclose(elf);
 		new_free(&elf);
 		return -1;
 	}
@@ -487,7 +488,8 @@ int	file_eof (int fd)
 int	file_error (int fd)
 {
 	File *ptr = lookup_file (fd);
-	if (!ptr)
+
+	if (!ptr || !ptr->elf->fp)
 		return -1;
 	else
 		return ferror(ptr->elf->fp);
@@ -497,7 +499,7 @@ int	file_rewind (int fd)
 {
 	File *ptr;
 
-	if (!(ptr = lookup_file(fd)))
+	if (!(ptr = lookup_file(fd)) || !ptr->elf->fp)
 		return -1;
 
 	fseek(ptr->elf->fp, 0L, SEEK_SET);
@@ -508,7 +510,8 @@ int	file_rewind (int fd)
 int	file_seek (int fd, off_t offset, const char *whence)
 {
 	File *ptr = lookup_file (fd);
-	if (!ptr)
+
+	if (!ptr || !ptr->elf->fp)
 		return -1;
 
 	if (!my_stricmp(whence, "SET"))
@@ -524,7 +527,8 @@ int	file_seek (int fd, off_t offset, const char *whence)
 intmax_t	file_tell (int fd)
 {
 	File *ptr = lookup_file (fd);
-	if (!ptr)
+
+	if (!ptr || !ptr->elf->fp)
 		return -1;
 	else
 		/* XXX Should call ftello(). */
@@ -848,15 +852,15 @@ char *	dbmctl (char *input)
 	char *	retstr;
 
 	GET_FUNC_ARG(listc, input);
-	if (!my_strnicmp(listc, "OPEN", 4)) {
-		GET_FUNC_ARG(type, input);	/* Ignored for now */
-		(void)type;
-		retval = open_dbm(input, 0, 0);
-		RETURN_INT(retval);
-	} else if (!my_strnicmp(listc, "OPEN_READ", 5)) {
+	if (!my_strnicmp(listc, "OPEN_READ", 5)) {
 		GET_FUNC_ARG(type, input);	/* Ignored for now */
 		(void)type;
 		retval = open_dbm(input, 1, 0);
+		RETURN_INT(retval);
+	} else if (!my_strnicmp(listc, "OPEN", 4)) {
+		GET_FUNC_ARG(type, input);	/* Ignored for now */
+		(void)type;
+		retval = open_dbm(input, 0, 0);
 		RETURN_INT(retval);
 	} else if (!my_strnicmp(listc, "CLOSE", 2)) {
 		GET_INT_ARG(refnum, input);

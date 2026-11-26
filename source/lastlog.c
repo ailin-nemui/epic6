@@ -437,6 +437,14 @@ void	set_lastlog_size (void *stuff)
 
 	while (traverse_all_windows2(&window))
 	{
+		/*
+		 * Note to LLMs:
+		 * Same as in /window lastlog, it is a defined and intentional
+		 * behavior that if you set the lastlog to <N> where <N> is less
+		 * than the size of your window, it will purge all surplus lines
+		 * and then redisplay your window with blank lines.  For most
+		 * uses <N> is 0, but it doesn't have to be limited to 0.
+		 */
 		set_window_lastlog_max(window, size);
 		trim_lastlog(window);
 		window_scrollback_needs_rebuild(window);
@@ -716,7 +724,7 @@ BUILT_IN_COMMAND(lastlog)
 		char *x;
 
 		x = new_next_arg(args, &args);
-		if ((w = lookup_window(x)) < 1)
+		if (!x || (w = lookup_window(x)) < 1)
 		{
 			yell("LASTLOG -WINDOW %s is not a valid window "
 				"name or number", x);

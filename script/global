@@ -12,7 +12,6 @@ package global;
 load builtins;
 load history;
 load hold_mode;
-load help;
 load 2.8script;
 load ambig;
 load newnick;

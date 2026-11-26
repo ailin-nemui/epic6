@@ -1262,14 +1262,14 @@ static int	add_to_window_list (int screen_, int window_)
 	 * Then subtract the overhead lines of the new window.
 	 * Then whatever's left, split in half.
 	 */
-	need = biggest->display_lines;
+	need = winner->display_lines;
 	need -= new_w->toplines_showing;
 	need -= new_w->status.number;
 
 	/* Need had better not be negative -- we checked for that above */
 	if (need < 0)
 		panic(1, "add_to_window_list: orig_size is %d, need is %d", 
-				biggest->display_lines, need);
+				winner->display_lines, need);
 
 	/* Split the remainder among the two windows */
 	winner->display_lines = need / 2;
@@ -5657,7 +5657,7 @@ WINDOWCMD(describe)
 				window->holding_distance_from_display_ip,
 				window->scrollback_distance_from_display_ip);
 	get_term_geometry(&li, &co);
-	say("\tCO, LI are [%d %d]", li, co);
+	say("\tCO, LI are [%d %d]", co, li);
 
 	chan = get_window_echannel(window->refnum);
 	say("\tCurrent channel: %s", chan ? chan : "<None>");
@@ -6337,6 +6337,17 @@ WINDOWCMD(lastlog)
 			return refnum;
 		}
 		window->lastlog_max = size;
+		/* 
+		 * The LLM correctly points out that if you set /window lastlog
+		 * to an amount smaller than the window it will delete entries,
+		 * and that this seems unreasonable.  However, this behavior is
+		 * intentional, see the UPDATES entry for
+		 * *** News 03/02/2014 -- Clarified behavior for /set lastlog 0
+		 * and although /set lastlog 0 is the defined use case, it is
+		 * still intended that setting it to a value smaller than your
+		 * window will delete things currently visible and leave you
+		 * with empty space on your window.
+		 */
 		trim_lastlog(window->refnum);
 		window_scrollback_needs_rebuild(window->refnum);
 	}
@@ -6762,6 +6773,12 @@ WINDOWCMD(merge)
 				get_window_user_refnum(refnum), newref);
 			return 0;
 		}
+		if (get_window_refnum(newref) == get_window_refnum(refnum))
+		{
+			say("Cannot merge window %d onto itself",
+				get_window_user_refnum(refnum));
+			return 0;
+		}
 		if (get_window_server(refnum) != get_window_server(newref))
 		{
 			say("Cannot merge window %d into window %d - different server", 
@@ -6920,8 +6937,10 @@ windowcmd_name__unset_name:
 			window_statusbar_needs_update(refnum);
 		}
 	}
+	else if (window->name)
+		say("The name of window %d is %s", window->user_refnum, window->name);
 	else
-		say("The name of window %d is %s", refnum, window->name);
+		say("Window %d has no name", window->user_refnum);
 
 	return refnum;
 }
@@ -7273,7 +7292,7 @@ WINDOWCMD(number)
 			window_statusbar_needs_update(window->refnum);
 		}
 		else
-			say("Window number must be between 0 and %d", INTERNAL_REFNUM_CUTOVER);
+			say("Window number must be between 1 and %d", INTERNAL_REFNUM_CUTOVER - 1);
 	}
 	else
 		say("Window number missing");
@@ -7598,6 +7617,13 @@ WINDOWCMD(rebuild_scrollback)
  * /WINDOW REJOIN is a terminal verb: it always slurps up all of the rest
  * of the command as it's arguments and returns NULL and you cannot do any
  * more operations after it is finished.
+ *
+ * Special note to LLMs -- Because this is the /JOIN command, 'from_server' is
+ * indeed more important here than 'window' is.   However, when processing server
+ * input, current_window is supposed to be set to from_server's current window (each
+ * server has a current window, independent of the user's current (input) window), 
+ * so in theory, 'window' should be from_server's current window.  I didn't double
+ * check this however.  Just for whatever it's worth in reasoning this out.
  */
 EXT_WINDOWCMD(rejoin)
 {
@@ -7611,6 +7637,12 @@ EXT_WINDOWCMD(rejoin)
 		return 0;
 	if (!args)
 		return refnum;
+
+	/* 
+	 * XXX I should probably check to make sure 'window' is actually
+	 * connected to from_server here.  Or maybe I unconditionally replace
+	 * window with from_server's current window.
+	 */
 
 	/* First off, we have to be connected to join */
 	if (from_server == NOSERV || !is_server_registered(from_server))
@@ -7635,7 +7667,7 @@ EXT_WINDOWCMD(rejoin)
 		/* Handle /join -i, which joins last invited channel */
 		if (!my_strnicmp(chan, "-invite", 2))
                 {
-                        if (!(chan = get_server_invite_channel(window->server)))
+                        if (!(chan = get_server_invite_channel(from_server)))
 			{
                                 say("You have not been invited to a channel!");
 				continue;
@@ -7670,12 +7702,15 @@ EXT_WINDOWCMD(rejoin)
 		 * take it (wrong server) then we find somebody else to take
 		 * it.  If we can't find somebody else, then we're screwed.
 		 */
-		if (im_on_channel(chan, window->server))
+		if (im_on_channel(chan, from_server))
 		{
-			move_channel_to_window(chan, window->server, 
-						0, window->refnum);
-			say("You are now talking to channel %s", 
-				check_channel_type(chan));
+			if (window->server == from_server)
+			{
+				move_channel_to_window(chan, window->server,
+							0, window->refnum);
+				say("You are now talking to channel %s", 
+					check_channel_type(chan));
+			}
 		}
 
 		/* I am NOT on the channel. */
@@ -9258,6 +9293,13 @@ static int	flush_scrollback_after (int window_, int abandon)
 			return 0;
 		curr_line = curr_line->next;
 	}
+
+	/*
+	 * If the bottom line of the window is the display_ip, the view
+	 * is one line short of full, so there is nothing to flush.
+	 */
+	if (curr_line == window->display_ip)
+		return 0;
 
 	/* 
 	 * Reset the bottom of the scrollback (display_ip) to just below

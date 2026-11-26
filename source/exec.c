@@ -364,6 +364,10 @@ static void 	handle_filedesc (Process *proc, int *fd, int __U(hook_nonl), int ho
 
 	l = set_context_for_process(proc);
 
+	/* /EXEC -MSG, -NOTICE, and -OUT */
+	if (proc->redirect && proc->who)
+		send_text(proc->server_refnum, proc->who, utf8_text, proc->redirect, 1, 0);
+
 	if (callback)
 	    call_lambda_command("EXEC", callback, utf8_text);
 	else if (proc->logical)
@@ -849,6 +853,20 @@ static void 	kill_process (Process *proc, int sig)
 		proc->exited = 1;
 		proc->disowned = 1;
 		proc->termsig = sig;
+		return;
+	}
+
+	/*
+	 * If the process has already exited (and been reaped), its pid is
+	 * gone and might be reused, and getpgid() on it fails.  But things
+	 * it left running can still hold its output pipes open.  They're in
+	 * its process group, which is its pid (because of setsid()).
+	 *
+	 * XXX I wonder about the prudence of using killpg() instead of kill().
+	 */
+	if (proc->exited)
+	{
+		killpg(proc->pid, sig);
 		return;
 	}
 
@@ -1616,7 +1634,7 @@ BUILT_IN_COMMAND(execcmd)
 			l = set_context_for_process(process);
 			process->window_refnum = get_window_refnum(0);
 			say("Output from process %d (%s) now going to window %d", 
-					process->refnum, process->commands, process->window_refnum);
+					process->refnum, process->commands, get_window_user_refnum(process->window_refnum));
 		}
 		else if (my_strnicmp(flag, "-WINTARGET", len) == 0)
 		{
@@ -1631,7 +1649,7 @@ BUILT_IN_COMMAND(execcmd)
 				pop_context(l);
 				l = set_context_for_process(process);
 				say("Output from process %d (%s) now going to window %d", 
-					process->refnum, process->commands, process->window_refnum);
+					process->refnum, process->commands, get_window_user_refnum(process->window_refnum));
 			}
 		}
 		else if (my_strnicmp(flag, "-MSG", len) == 0)

@@ -1530,7 +1530,8 @@ add_usage_error:
 			return;
 		}
 
-		serverdesc_update_aserver(serverdesc, servref);
+		if (serverdesc_update_aserver(serverdesc, servref) == NOSERV)
+			goto update_usage_error;
 		say("Server %d description updated", servref);
 		return;
 
@@ -1547,17 +1548,29 @@ update_usage_error:
 	{
 		next_arg(args, &args);		/* Skip -DELETE */
 		if (!(server = new_next_arg(args, &args)))
-			goto delete_usage_error;
+		{
+			say("Usage: /SERVER -DELETE refnum");
+			return;
+		}
 		if ((i = serverdesc_lookup(server)) == NOSERV)
-			goto delete_usage_error;
+		{
+			say("Usage: /SERVER -DELETE refnum");
+			say("Not a valid server refnum: %s", server);
+			return;
+		}
 		if (is_server_open(i))
-			goto delete_usage_error;
+		{
+			say("Usage: /SERVER -DELETE refnum");
+			say("Cannot delete server %d until it is closed", i);
+			return;
+		}
+		if (get_server_current_window(i) != -1)
+		{
+			say("Usage: /SERVER -DELETE refnum");
+			say("Cannot delete server %d while it has windows", i);
+			return;
+		}
 		server_list_remove(i);
-		return;
-
-delete_usage_error:
-		say("Usage: /SERVER -DELETE refnum");
-		say(" refnum must exist; the server must be disconnected");
 		return;
 	}
 

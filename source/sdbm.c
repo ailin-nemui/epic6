@@ -358,8 +358,9 @@ Datum	sdbm_firstkey (SDBM *db)
 /*
  * start at page 0
  */
+	(void)memset(db->pagbuf, 0, PBLKSIZ);	/* A short read is not an error */
 	if (lseek(db->pagf, OFF_PAG(0), SEEK_SET) < 0
-	    || read(db->pagf, db->pagbuf, PBLKSIZ) < PBLKSIZ)
+	    || read(db->pagf, db->pagbuf, PBLKSIZ) < 0)
 		return ioerr(db), nullitem;
 	db->pagbno = 0;
 	db->blkptr = 0;
@@ -409,8 +410,9 @@ static int	sdbm__getpage (SDBM *db, long hash)
  * note: here, we assume a "hole" is read as 0s.
  * if not, must zero pagbuf first.
  */
+		(void)memset(db->pagbuf, 0, PBLKSIZ);		/* A short read is a new page */
 		if (lseek(db->pagf, OFF_PAG(pagb), SEEK_SET) < 0
-		    || read(db->pagf, db->pagbuf, PBLKSIZ) < PBLKSIZ)
+		    || read(db->pagf, db->pagbuf, PBLKSIZ) < 0)
 			return 0;
 		if (!sdbm__chkpage(db->pagbuf))
 			return 0;
@@ -428,8 +430,9 @@ static int	sdbm__getdbit (SDBM *db, long dbit)
 	dirb = c / DBLKSIZ;
 
 	if (dirb != db->dirbno) {
+		(void)memset(db->dirbuf, 0, PBLKSIZ);		/* A short read is unset bigs */
 		if (lseek(db->dirf, OFF_DIR(dirb), SEEK_SET) < 0
-		    || read(db->dirf, db->dirbuf, DBLKSIZ) < DBLKSIZ)
+		    || read(db->dirf, db->dirbuf, DBLKSIZ) < 0)
 			return 0;
 		db->dirbno = dirb;
 	}
@@ -446,8 +449,9 @@ static int	sdbm__setdbit (SDBM *db, long dbit)
 	dirb = c / DBLKSIZ;
 
 	if (dirb != db->dirbno) {
+		(void)memset(db->dirbuf, 0, PBLKSIZ);		/* A short read is unset bigs */
 		if (lseek(db->dirf, OFF_DIR(dirb), SEEK_SET) < 0
-		    || read(db->dirf, db->dirbuf, DBLKSIZ) < DBLKSIZ)
+		    || read(db->dirf, db->dirbuf, DBLKSIZ) < 0)
 			return 0;
 		db->dirbno = dirb;
 	}
@@ -487,8 +491,9 @@ static Datum	sdbm__getnext (SDBM *db)
 			if (lseek(db->pagf, OFF_PAG(db->blkptr), SEEK_SET) < 0)
 				break;
 		db->pagbno = db->blkptr;
-		if (read(db->pagf, db->pagbuf, PBLKSIZ) <= PBLKSIZ)
-			break;
+		(void)memset(db->pagbuf, 0, PBLKSIZ);
+		if (read(db->pagf, db->pagbuf, PBLKSIZ) <= 0)
+			break;		/* End of file (or error) */
 		if (!sdbm__chkpage(db->pagbuf))
 			break;
 	}

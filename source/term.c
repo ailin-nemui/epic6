@@ -755,7 +755,7 @@ int 	term_init (void)
 	if (!cJSON_GetObjectItem(terminfo_json, "setaf"))
 		cJSON_AddStringToObject(terminfo_json, "setaf", "\033" "[%?%p1%{8}%<%t3%p1%d%e%p1%{16}%<%t9%p1%{8}%-%d%e38;5;%p1%d%;m");
 	if (!cJSON_GetObjectItem(terminfo_json, "setab"))
-		cJSON_AddStringToObject(terminfo_json, "setaf", "\033" "[%?%p1%{8}%<%t4%p1%d%e%p1%{16}%<%t10%p1%{8}%-%d%e48;5;%p1%d%;m");
+		cJSON_AddStringToObject(terminfo_json, "setab", "\033" "[%?%p1%{8}%<%t4%p1%d%e%p1%{16}%<%t10%p1%{8}%-%d%e48;5;%p1%d%;m");
 	if (!cJSON_GetObjectItem(terminfo_json, "setrgbf"))
 		cJSON_AddStringToObject(terminfo_json, "setrgbf", "\033" "[38;2;%p1%d;%p2%d;%p3%dm");
 	if (!cJSON_GetObjectItem(terminfo_json, "setrgbb"))
@@ -908,11 +908,16 @@ int 	term_init (void)
  * from the tty driver about size, if it can't... uses the termcap values. If
  * the terminal size has changed since last time term_resize() has been
  * called, 1 is returned.  If it is unchanged, 0 is returned. 
+ *
+ * Note
+ * 	The width the terminal actually reports (ws_col).  terminfo 'co' may be
+ *	one less than this, if we can't use the last column.
  */
+static	int		term_real_columns = -1;
+
 int	term_resize (void)
 {
-	static	int	old_li = -1,
-			old_co = -1;
+	static	int	old_li = -1;
 	struct winsize window;
 		int	retval = 0;
 
@@ -942,7 +947,6 @@ int	term_resize (void)
 		return retval;
 
 	old_li =  cJSON_GetNumberValue(cJSON_GetObjectItem(terminfo_json, "li"));
-	old_co =  cJSON_GetNumberValue(cJSON_GetObjectItem(terminfo_json, "co"));
 
 	if (window.ws_row > 0 && window.ws_row != old_li)
 	{
@@ -950,11 +954,13 @@ int	term_resize (void)
 		set_screen_lines(main_screen, window.ws_row);
 		retval = 1;
 	}
-	if (window.ws_col > 0 && window.ws_col != old_co)
+	if (window.ws_col > 0 && window.ws_col != term_real_columns)
 	{
+		term_real_columns = window.ws_col;
 		cJSON_UpsertNumberToObject(terminfo_json, "co", window.ws_col);
-		set_screen_columns(main_screen, window.ws_col);
 		term_establish_last_column();
+		set_screen_columns(main_screen,
+			(int)cJSON_GetNumberValue(cJSON_GetObjectItem(terminfo_json, "co")));
 		retval = 1;
 	}
 
@@ -963,16 +969,26 @@ int	term_resize (void)
 
 static	void	term_establish_last_column (void)
 {
+	int	col;
+
+	if (term_real_columns > 0)
+		col = term_real_columns;
+	else
+		col = cJSON_GetNumberValue(cJSON_GetObjectItem(terminfo_json, "co"));
+
 	if (get_int_var(AUTOMARGIN_OVERRIDE_VAR))
+	{
 		term_enable_last_column();
+		cJSON_UpsertNumberToObject(terminfo_json, "co", col);
+	}
 	else if (cJSON_GetObjectItem(terminfo_json, "am") && cJSON_GetObjectItem(terminfo_json, "rmam"))
+	{
 		term_enable_last_column();
+		cJSON_UpsertNumberToObject(terminfo_json, "co", col);
+	}
 	else
 	{
-		int	col;
-
 		term_disable_last_column();
-		col =  cJSON_GetNumberValue(cJSON_GetObjectItem(terminfo_json, "co"));
 		cJSON_UpsertNumberToObject(terminfo_json, "co", col - 1);
 	}
 }
@@ -1002,7 +1018,7 @@ void	set_automargin_override (void *__U(stuff))
 	 * OFF - The client should use (or not use) the last column
 	 *	based on whether it appears to be safe to do so.
 	 */
-	term_establish_last_column();
+	term_real_columns = -1;
 	need_redraw = 1;
 }
 

@@ -151,8 +151,8 @@ alias delflag (user, chan, flag, ...) {
 			return;
 		};
 		fe ($flag $*) ff {
-			if (findw($ff autoop autovoice op voice invite unban protect kickban) == -1) {
-				xecho -c -b addflag: unknown flag $ff;
+			if (findw($ff autoop autovoice op voice invite unban protect kickban friend) == -1) {
+				xecho -c -b delflag: unknown flag $ff;
 				continue;
 			};
 			if (findw($ff $userlist[$user][$encode($chan)]) > -1) {
@@ -177,7 +177,7 @@ alias deluser (user, ...) {
 				foreach userlist[$uu] cc {
 					^assign -userlist[$uu][$cc];
 				};
-				^assign -userlist[$user];
+				^assign -userlist[$uu];
 			} else {
 				xecho -c -b deluser: user $uu doesn't exist;
 			};

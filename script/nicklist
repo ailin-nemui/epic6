@@ -43,7 +43,7 @@ alias generate_nicklist__checkwins {
 	fe ($windowctl(REFNUMS)) x {
 	    if (!windowctl(GET $x CURRENT_CHANNEL)) {
 		if (windowctl(GET $x TOPLINES) != 0) {
-		    window $winref toplines 0;
+		    window $x toplines 0;
 		};
 	    };
 	};

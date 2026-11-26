@@ -56,9 +56,10 @@ alias notify {
 				}
 			};
 			if (additions) {
-				monitor + $additions;
-			} elsif (removals) {
-				monitor - $removals;
+				monitor + $unsplit(, $additions);
+			};
+			if (removals) {
+				monitor - $unsplit(, $removals);
 			};
 		};
 	} else {

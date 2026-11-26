@@ -244,7 +244,7 @@ LOGFILE(activity)
 {
 	if (!log)
 	{
-		say("ACTIVITY: You need to specify a logfile first");
+		say("LOG ACTIVITY: You need to specify a logfile first");
 		return NULL;
 	}
 
@@ -260,12 +260,12 @@ LOGFILE(add)
 
 	if (!log)
 	{
-		say("ADD: You need to specify a logfile first");
+		say("LOG ADD: You need to specify a logfile first");
 		return NULL;
 	}
 
         if (!arg)
-                say("ADD: Add nicknames/channels to be logged to this file");
+                say("LOG ADD: Add nicknames/channels to be logged to this file");
 
         else while (arg)
         {
@@ -276,11 +276,11 @@ LOGFILE(add)
 		{
 		    if (find_in_list(log->targets, arg) == NULL)
                     {
-                        say("Added %s to log name list", arg);
+                        say("LOG ADD: Added %s to log name list", arg);
 			add_to_list(&log->targets, arg, NULL);
                     }
                     else
-                        say("%s already on log name list", arg);
+                        say("LOG ADD: %s already on log name list", arg);
 		}
 		else if (log->type == LOG_SERVERS)
 		{
@@ -295,7 +295,7 @@ LOGFILE(add)
 		    {
 			if (log->refnums[i] == refnum)
 			{
-				say("%s already on log refnum list", arg);
+				say("LOG ADD: %s already on log refnum list", arg);
 				break;
 			}
 		    }
@@ -308,19 +308,19 @@ LOGFILE(add)
 		    {
 			if (log->refnums[i] == -1)
 			{
-				say("Added %d to log name list", refnum);
+				say("LOG ADD: Added %d to log name list", refnum);
 				log->refnums[i] = refnum;
 				break;
 			}
 		    }
 		    if (i >= MAX_TARGETS)
-			say("Could not add %d to log name list!", refnum);
+			say("LOG ADD: Could not add %d to log name list!", refnum);
 		}
 		else if (log->type == LOG_WINDOWS)
 		{
 		    if (!find_in_list(log->targets, arg))
                     {
-                        say("Added %s to log window list", arg);
+                        say("LOG ADD: Added %s to log window list", arg);
 			add_to_list(&log->targets, arg, NULL);
                     }
 		}
@@ -336,7 +336,7 @@ LOGFILE(describe)
 
 	if (!log)
 	{
-		say("DESCRIBE: You need to specify a logfile first");
+		say("LOG DESCRIBE: You need to specify a logfile first");
 		return NULL;
 	}
 
@@ -362,10 +362,11 @@ LOGFILE(describe)
 LOGFILE(filename)
 {
 	char *	arg = next_arg(*args, args);
+	int	was_active;
 
 	if (!log)
 	{
-		say("FILENAME: You need to specify a logfile first");
+		say("LOG FILENAME: You need to specify a logfile first");
 		return NULL;
 	}
 
@@ -378,12 +379,12 @@ LOGFILE(filename)
 		return log;
 	}
 
-	if (log->active)
+	if ((was_active = log->active))
 		logfile_off(log, NULL);
 
 	malloc_strcpy(&log->filename, arg);
 
-	if (log->active)
+	if (was_active)
 		logfile_on(log, NULL);
 	return log;
 }
@@ -392,7 +393,7 @@ LOGFILE(kill)
 {
 	if (!log)
 	{
-		say("KILL: You need to specify a logfile first");
+		say("LOG KILL: You need to specify a logfile first");
 		return NULL;
 	}
 
@@ -407,8 +408,14 @@ LOGFILE(level)
 
 	if (!log)
 	{
-		say("LEVEL: You need to specify a logfile first");
+		say("LOG LEVEL: You need to specify a logfile first");
 		return NULL;
+	}
+
+	if (!arg)
+	{
+		say("LOG LEVEL: Log %s is logging %s", log->name, mask_to_str(&log->mask));
+		return log;
 	}
 
 	if (str_to_mask(&log->mask, arg, &rejects))
@@ -444,17 +451,17 @@ LOGFILE(mangle)
 
 	if (!log)
 	{
-		say("MANGLE: You need to specify a logfile first");
+		say("LOG MANGLE: You need to specify a logfile first");
 		return NULL;
 	}
 
 	if (!arg)
-		say("MANGLE: This logfile mangles %s", log->mangle_desc);
+		say("LOG MANGLE: This logfile mangles %s", log->mangle_desc);
 	else
 	{
 		new_free(&log->mangle_desc);
 		log->mangler = parse_mangle(arg, log->mangler, &log->mangle_desc);
-		say("MANGLE: Now mangling %s", log->mangle_desc);
+		say("LOG MANGLE: Now mangling %s", log->mangle_desc);
 	}
 	return log;
 }
@@ -465,12 +472,12 @@ LOGFILE(name)
 
 	if (!log)
 	{
-		say("NAME: You need to specify a logfile first");
+		say("LOG NAME: You need to specify a logfile first");
 		return NULL;
 	}
 
         if (!(arg = next_arg(*args, args)))
-                say("You must specify a name for the logfile!");
+                say("LOG NAME: You must specify a name for the logfile!");
 	else
         {
 		/*
@@ -488,7 +495,7 @@ LOGFILE(name)
                         malloc_strcpy(&log->name, arg);
 
                 else
-                        say("%s is not unique!", arg);
+                        say("LOG NAME: %s is not unique!", arg);
         }
 
         return log;
@@ -503,13 +510,13 @@ LOGFILE(off)
 {
 	if (!log)
 	{
-		say("OFF: You need to specify a logfile first");
+		say("LOG OFF: You need to specify a logfile first");
 		return NULL;
 	}
 
 	if (!log->filename)
 	{
-		say("OFF: You need to specify a filename for this log first");
+		say("LOG OFF: You need to specify a filename for this log first");
 		return log;
 	}
 
@@ -523,13 +530,13 @@ LOGFILE(on)
 {
 	if (!log)
 	{
-		say("ON: You need to specify a logfile first");
+		say("LOG ON: You need to specify a logfile first");
 		return NULL;
 	}
 
 	if (!log->filename)
 	{
-		say("ON: You need to specify a filename for this log first");
+		say("LOG ON: You need to specify a filename for this log first");
 		return log;
 	}
 
@@ -543,6 +550,11 @@ LOGFILE(refnum)
 {
 	char *arg = next_arg(*args, args);
 
+	if (!arg)
+	{
+		say("LOG REFNUM: You need to specify a logfile");
+		return NULL;
+	}
 	log = get_log_by_desc(arg);
 	return log;
 }
@@ -556,12 +568,12 @@ LOGFILE(remove)
 
 	if (!log)
 	{
-		say("REMOVE: You need to specify a logfile first");
+		say("LOG REMOVE: You need to specify a logfile first");
 		return NULL;
 	}
 
         if (!arg)
-                say("Remove: Remove nicknames/channels logged to this file");
+                say("LOG REMOVE: Remove nicknames/channels logged to this file");
 
 	else while (arg)
         {
@@ -573,12 +585,12 @@ LOGFILE(remove)
 		{
 		    if ((new_nl = remove_from_list(&log->targets, arg)))
 		    {
-			say("Removed %s from log target list", new_nl->name);
+			say("LOG REMOVE: Removed %s from log target list", new_nl->name);
 			new_free(&new_nl->name);
 			new_free((char **)&new_nl);
 		    }
 		    else
-			say("%s is not on the list for this log!", arg);
+			say("LOG REMOVE: %s is not on the list for this log!", arg);
 		}
 		else if (log->type == LOG_SERVERS)
 		{
@@ -593,13 +605,13 @@ LOGFILE(remove)
 		    {
 			if (log->refnums[i] == refnum)
 			{
-				say("Removed %d to log refnum list", refnum);
+				say("LOG REMOVE: Removed %d to log refnum list", refnum);
 				log->refnums[i] = -1;
 				break;
 			}
 		    }
 		    if (i >= MAX_TARGETS)
-			say("%s is not on the refnum list for this log!", arg);
+			say("LOG REMOVE: %s is not on the refnum list for this log!", arg);
 		}
 
 		arg = ptr;
@@ -614,7 +626,7 @@ LOGFILE(rewrite)
 
 	if (!log)
 	{
-		say("REWRITE: You need to specify a logfile first");
+		say("LOG REWRITE: You need to specify a logfile first");
 		return NULL;
 	}
 
@@ -628,11 +640,13 @@ LOGFILE(server)
 
 	if (!log)
 	{
-		say("SERVER: You need to specify a logfile first");
+		say("LOG SERVER: You need to specify a logfile first");
 		return NULL;
 	}
 
-	if (!my_strnicmp(arg, "ALL", 1))
+	if (!arg)
+		say("/LOG SERVER: The log's server needs to be a number or ALL");
+	else if (!my_strnicmp(arg, "ALL", 1))
 		log->servref = NOSERV;
 	else if (!is_number(arg))
 		say("/LOG SERVER: The log's server needs to be a number or ALL");
@@ -648,8 +662,14 @@ LOGFILE(type)
 
 	if (!log)
 	{
-		say("TYPE: You need to specify a logfile first");
+		say("LOG TYPE: You need to specify a logfile first");
 		return NULL;
+	}
+
+	if (!arg)
+	{
+		say("LOG TYPE: Log %s is type %s", log->name, logtype[log->type]);
+		return log;
 	}
 
 	clean_log_targets(log);
@@ -660,7 +680,7 @@ LOGFILE(type)
 	else if (!my_strnicmp(arg, "TARGET", 1))
 		log->type = LOG_TARGETS;
 	else
-		say("TYPE: Unknown type of log");
+		say("LOG TYPE: Unknown type of log");
 
 	return log;
 }
@@ -802,6 +822,7 @@ void	add_to_logs (long window, int servref, const char *target, int level, const
 				continue;
 			time(&log->activity);
 			add_to_log(log->refnum, log->log, window, orig_str, log->mangler, log->rewrite);
+			break;
 		    }
 		}
 	    }

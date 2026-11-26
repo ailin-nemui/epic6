@@ -263,15 +263,28 @@ BUILT_IN_COMMAND(docmd)
 					break_exception = 0;
 					break;
 				}
+				/* 
+				 * See, I didn't know that do {...} while ()
+				 * evaluates the while close before going 
+				 * back to the top of the loop.  
+				 * I hope nobody is depending on epic going
+				 * directly to the top of the loop....
+				 */
 				if (continue_exception)
-				{
 					continue_exception = 0;
-					continue;
-				}
 				if (return_exception)
 					break;
 				if (system_exception)
 					break;
+
+				/* 
+				 * XXX Historical epic behavior was for
+				 * /continue in a /do {...} while (...) loop
+				 * to just go back to the top of the loop.
+				 * I changed this in epic6 to match the 
+				 * behavior of C.  I might change it back if
+				 * someone tells me they were depending on it.
+				 */
 
 				/* Alas, too bad the malloc is neccesary */
 				malloc_strcpy(&newexp, expr);

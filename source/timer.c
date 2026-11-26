@@ -242,7 +242,7 @@ BUILT_IN_COMMAND(timercmd)
 
 		if (window < 1)
 		{
-		    if (my_stricmp(na, "-1"))
+		    if (!na || my_stricmp(na, "-1"))
 		    {
 			say("%s: That window doesnt exist!", command);
 			return;
@@ -1093,7 +1093,7 @@ void 	ExecuteTimers (void)
 		unlink_timer(current);
 
 		/* Reschedule the timer if necessary */
-		if (current->events != 1)
+		if (current->events > 1 || current->events == -1)
 		{
 			next = clone_timer(current);
 			if (next->events != -1)
@@ -1159,7 +1159,8 @@ void 	ExecuteTimers (void)
 							current->subargs);
 
 		from_server = old_from_server;
-		make_window_current_by_refnum(old_refnum);
+		if (window_is_valid(old_refnum))
+			make_window_current_by_refnum(old_refnum);
 advance:
 		delete_timer(current);
 	}
@@ -1265,8 +1266,10 @@ char *	timerctl (char *input)
 
 			GET_INT_ARG(tv_sec, input);
 			GET_INT_ARG(tv_usec, input);
+			unlink_timer(t);
 			t->time.tv_sec = tv_sec;
 			t->time.tv_nsec = tv_usec * 1000;
+			schedule_timer(t);
 		} else if (!my_strnicmp(listc, "COMMAND", len)) {
 			malloc_strcpy((char **)&t->command, input);
 		} else if (!my_strnicmp(listc, "SUBARGS", len)) {

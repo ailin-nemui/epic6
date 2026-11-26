@@ -1241,12 +1241,16 @@ STATUS_FUNCTION(status_server_status)
  */
 STATUS_FUNCTION(status_network)
 {
+	STATUS_VARS
 	const char *text = NULL;
 
 	if (get_window_server(window_) != NOSERV)
 		text = get_server_005(get_window_server(window_), "NETWORK");
+	if (!text)
+		return "Unknown";
 
-	return text ? text : "Unknown";
+	PRESS("%s", text)
+	RETURN
 }
 
 /*
@@ -1895,7 +1899,16 @@ BUILT_IN_FUNCTION(function_status_oneoff, input)
 	malloc_strcpy(&s->line[0].raw, input);
 
 	compile_status(window, s);
-	make_status(window, s);
+
+	/*
+	 * make_status() refuses (-1) while status updates are suspended.
+	 * eg, during a /WINDOW command or from /ON SWITCH_WINDOWS
+	 */
+	if (make_status(window, s) < 0 || !s->line[0].result)
+	{
+		destroy_status(&s);
+		RETURN_EMPTY;
+	}
 
 	retval = denormalize_string(s->line[0].result);
 	destroy_status(&s);

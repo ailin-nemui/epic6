@@ -223,10 +223,10 @@ alias winlevel (winnum default 0, void) {
 };
 
 alias winline (linenum, winnum default 0, void) {
-	if ((:line = windowctl(get $windowctl(get refnum $winnum) line $linenum)) >= -1) {
-		return $line;
+	if (!(:ref = windowctl(refnum $winnum))) {
+		return -1;
 	};
-	return -1;
+	return $windowctl(get $ref line $linenum);
 };
 
 alias winnam (winnum default 0, void) {

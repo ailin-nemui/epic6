@@ -102,7 +102,7 @@ alias ctcp_uncloak {
 		xecho -b These CTCPs are currently uncloaked: $ctcpctl(ACTIVE);
 	} else {
 		fe ($*) c {
-			@ctcpctl(SET $0 ACTIVE 1);
+			@ctcpctl(SET $c ACTIVE 1);
 		};
 		xecho -b These CTCPs have been uncloaked: $*;
 	};

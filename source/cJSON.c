@@ -1137,7 +1137,7 @@ static cJSON_bool	cJSON_GenerateNumber (const cJSON *item, cJSON_Generator *outp
 /* Render the cstring provided to an escaped version that can be printed. */
 static cJSON_bool	cJSON_GenerateString_ptr (const char *input, cJSON_Generator *output_buffer)
 {
-	const char *	input_pointer = NULL;
+	const unsigned char *	input_pointer = NULL;
 	char *		output = NULL;
 	char *		output_pointer = NULL;
 	size_t 		output_length = 0;
@@ -1158,7 +1158,7 @@ static cJSON_bool	cJSON_GenerateString_ptr (const char *input, cJSON_Generator *
 	}
 
 	/* set "flag" to 1 if something needs to be escaped */
-	for (input_pointer = input; *input_pointer; input_pointer++)
+	for (input_pointer = (const unsigned char *)input; *input_pointer; input_pointer++)
 	{
 		switch (*input_pointer)
 		{
@@ -1181,7 +1181,7 @@ static cJSON_bool	cJSON_GenerateString_ptr (const char *input, cJSON_Generator *
 			break;
 		}
 	}
-	output_length = (size_t)(input_pointer - input) + escape_characters;
+	output_length = (size_t)((const char *)input_pointer - input) + escape_characters;
 
 	if (!(output = ensure(output_buffer, output_length + sizeof("\"\""))))
 		return false_;
@@ -1200,7 +1200,7 @@ static cJSON_bool	cJSON_GenerateString_ptr (const char *input, cJSON_Generator *
 	output[0] = '\"';
 	output_pointer = output + 1;
 	/* copy the string */
-	for (input_pointer = input; *input_pointer; input_pointer++, output_pointer++)
+	for (input_pointer = (const unsigned char *)input; *input_pointer; input_pointer++, output_pointer++)
 	{
 		/* normal character, copy */
 		if ((*input_pointer > 31) && (*input_pointer != '\"') && (*input_pointer != '\\'))

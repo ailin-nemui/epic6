@@ -183,9 +183,7 @@ on #-server_state -100 "% % POLICY" {
 # I do SASL here
 # XXX I should be deciding *which* SASL to do here.
 on #-cap -100 "% LS sasl *" {
-	if ([$3-]) {
-		@ sasl_auth[$servernum()][supported] = split(, $3-);
-	};
+	@ sasl_authn[$servernum()][supported] = [$3-] ? split(, $3-) : [];
 	if ((:rule = sasl_auth[$servernum()][rule]) != []) {
 		# By now the TLS handshake is done, so we can judge the cert.
 		if (sasl_rules[$rule][type] == [PLAIN] &&
@@ -216,7 +214,8 @@ on #-cap -100 "% ACK sasl" {
 	# TODO - Reconsider what to use if the server doesn't support our first choice
 
 	# If the server says it supported the kind we want, then go with it.
-	if (findw($sasl_rules[$rule][type] $sasl_auth[$servernum()][supported]) >= 0) {
+	if (sasl_auth[$servernum()][supported] == [] ||
+	    findw($sasl_rules[$rule][type] $sasl_auth[$servernum()][supported]) >= 0) {
 		xecho -b Now beginning SASL $sasl_rules[$rule][type] negotiation;
 		@ sasl_auth[$servernum()][scram_verified] = 0;
 		quote AUTHENTICATE $sasl_rules[$rule][type];

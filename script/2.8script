@@ -10,12 +10,12 @@ subpackage 2.8script;
 # I dont know why the client cant do this...
 alias join
 {
-	switch ($*)
+	switch ($0)
 	{
 		(*,*)
 		{
-			join $before(, $*);
-			join $after(, $*);
+			join $before(, $0) $before(, $1);
+			join $after(, $0) $after(, $1);
 		}
 		(#*) (&*) (0) (-*) (!*) (+*)
 			{ //join $*; }

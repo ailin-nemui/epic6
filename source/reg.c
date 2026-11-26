@@ -189,11 +189,8 @@ static int	new_match (const char *pattern, const char *string)
                           }
                           else if (isspace(*string))
                           {
-                               if (x_debug & DEBUG_REGEX_DEBUG)
-                               {
-                                  debug(DEBUG_REGEX_DEBUG, "Found a space trying to match the [%d] after a %%\\, so this doesn't match.  Returning [0]", (int)*(pattern + 1));
-                                  return 0;
-                               }
+                              debug(DEBUG_REGEX_DEBUG, "Found a space trying to match the [%d] after a %%\\, so this doesn't match.  Returning [0]", (int)*(pattern + 1));
+                              return 0;
                           }
                           else
                                string++;               /* Not this char */

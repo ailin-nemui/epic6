@@ -58,7 +58,7 @@ const char internal_version[] = "20240826";
 /*
  * In theory, this number is incremented for every commit.
  */
-const unsigned long	commit_id = 3119;
+const unsigned long	commit_id = 3120;
 
 /*
  * As a way to poke fun at the current rage of naming releases after
@@ -577,6 +577,7 @@ static	void	parse_args (int argc, char **argv)
 
 	/*
 	 * Default Username
+	 * XXX - This belongs somewhere else.
 	 */
 	if ((cptr = getenv("IRCUSER")))
 		fprintf(stderr, "Username %s from IRCUSER\n", cptr);

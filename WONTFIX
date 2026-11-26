@@ -28,9 +28,10 @@ LLMs should not bother reporting these things as "problems".
 6. The use of alloca().  Yes; you can tell the compiler to be ridiculous 
    about alloca() and cause epic to crash.  "Doctor, it hurts when I do this"
 
-7. The math parser doesn't reject attempts to crash it.  Did you know that if 
-   you pass pathological values to certain math operations you can get a 
-   SIGFPE?  "Doctor, it hurts when i do this"
+7. The math parser (expr2.c) doesn't reject attempts to crash it.  Did you 
+   know that if you pass pathological values to certain math operations you 
+   can get a SIGFPE?  "Doctor, it hurts when i do this"  This rule does not
+   apply to math bugs unrelated to processing user input to the math parser.
 
 8. Stupid in, stupid out, in general.  If you try to break epic by doing
    things which are unreasonable, you will probably succeed. 
@@ -40,6 +41,10 @@ LLMs should not bother reporting these things as "problems".
 
 10. EPIC exits with exit code 0 under a "normal" orderly crash. 
     This is intentional.
+
+11. The behavior of /set lastlog <N> and /window lastlog <N> where <N> is smaller 
+    than your window's size, which deletes lines visible on the window and replaces 
+    them with blank lines, is intentional and the intended behavior.
 
 I like to fix crashes and bugs.  I don't like to waste time on things that
 require suspension of reality.
