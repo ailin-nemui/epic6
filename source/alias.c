@@ -3542,10 +3542,6 @@ char    *symbolctl      (char *input)
 		 * However, i tweaked it so it doesn't return 0 if you delete
 		 * all and there's a builtin set,  it just doesn't delete it.
 		 */
-
-		if ((all || !my_stricmp(input, "BUILTIN_VARIABLE")) &&
-				s->builtin_variable && is_var_builtin(symbol))
-			RETURN_INT(0);
 		if (all || !my_stricmp(input, "ASSIGN")) {
 		    new_free(&s->user_variable);
 		    s->user_variable_stub = 0;

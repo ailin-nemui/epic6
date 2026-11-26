@@ -771,9 +771,9 @@ PythonFDCallback *	new_python_fd_callback (int fd)
 
 	callback= (PythonFDCallback *)new_malloc(sizeof(PythonFDCallback));
 	callback->fd = fd;
-	Py_CLEAR(callback->read_callback);
-	Py_CLEAR(callback->write_callback);
-	Py_CLEAR(callback->except_callback);
+	callback->read_callback = NULL;
+	callback->write_callback = NULL;
+	callback->except_callback = NULL;
 	callback->flags = 0;
 	set_python_fd_callback(fd, callback);
 	return callback;
@@ -787,9 +787,9 @@ int	destroy_python_fd_callback (int fd)
 		return -1;
 
 	callback->fd = -1;
-	callback->read_callback = NULL;
-	callback->write_callback = NULL;
-	callback->except_callback = NULL;
+	Py_CLEAR(callback->read_callback);
+	Py_CLEAR(callback->write_callback);
+	Py_CLEAR(callback->except_callback);
 	callback->flags = 0;
 	python_fd_callback[fd] = NULL;
 	new_free((void **)&callback);
@@ -1497,7 +1497,7 @@ void	output_traceback (void)
 	}
 	if (pvalue != NULL)
 	{
-		if ((repr = PyObject_Repr(ptype)) && (str = PyUnicode_AsUTF8(repr)))
+		if ((repr = PyObject_Repr(pvalue)) && (str = PyUnicode_AsUTF8(repr)))
 			say("Value: %s", str);
 		Py_XDECREF(repr);
 	}

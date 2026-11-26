@@ -157,7 +157,7 @@ addset auto_reconnect bool {
 
 		};
 		alias auto_reconnect.join_one (chan_enc, void) {
-			quote join $decode($chan.enc);
+			quote join $decode($chan_enc);
 		};
 		alias auto_reconnect.handler (server, void) {
 			@ :server_name = serverctl(GET $server NAME);
