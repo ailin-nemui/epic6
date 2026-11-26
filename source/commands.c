@@ -960,12 +960,19 @@ BUILT_IN_COMMAND(xechocmd)
 			if (to_window_refnum == -1)
 			{
 			    yell("XECHO: -LINE only works if -WIN is specified first");
-			    return;
+			    goto xecho_restore;
 			}
 
-			/* This is checked below, anyways */
+			/*
+			 * The window is checked again when we output,
+			 * but we must still eat the line number, or it
+			 * would be echoed as part of the text.
+			 */
 			if (get_window_refnum(to_window_refnum) < 1)
+			{
+				next_arg(args, &args);
 				break;
+			}
 
 			display_lines = get_window_display_lines(to_window_refnum);
 			to_line = my_atol(next_arg(args, &args));
@@ -974,7 +981,7 @@ BUILT_IN_COMMAND(xechocmd)
 				yell("XECHO: -LINE %d is out of range "
 					"for window (max %d)", to_line, 
 					display_lines - 1);
-				return;
+				goto xecho_restore;
 			}
 			set_window_change_line(to_window_refnum, to_line);
 		     }
@@ -1047,7 +1054,7 @@ BUILT_IN_COMMAND(xechocmd)
 			    if (!my_stricmp(flag_arg, "-1"))
 				w = 0;
 			    else
-				return;	/* No such window */
+				goto xecho_restore;
 			}
 
 			to_window_refnum = w;
@@ -1112,7 +1119,7 @@ BUILT_IN_COMMAND(xechocmd)
 				output_screen = get_window_screennum(0);
 			term_raw_bytes(args);
 			term_flush();
-			return;
+			goto xecho_restore;
 		}
 
 		case 'n':
@@ -1128,7 +1135,7 @@ BUILT_IN_COMMAND(xechocmd)
 		{
 			next_arg(args, &args);
 			if (!get_window_display())
-				return;
+				goto xecho_restore;
 			break;
 		}
 
@@ -1216,16 +1223,22 @@ BUILT_IN_COMMAND(xechocmd)
 	if (with_banner_stuff)
 		new_free(&with_banner_stuff);
 
+	if (nolog)
+		inhibit_logging = old_inhibit_logging;
+
+	swap_window_display(display);
+
+xecho_restore:
+	/*
+	 * Flags like -X, -F, and -E change global state while the flags
+	 * are being parsed.  Some flags (-W <bogus>, -LINE, -S, -R) bail
+	 * out early, so they jump here to put that state back.
+	 */
 	if (xtended)
 		display_line_mangler = old_mangler;
 
 	do_window_notifies = old_window_notify;
 	output_expires_after = old_output_expires_after;
-
-	if (nolog)
-		inhibit_logging = old_inhibit_logging;
-
-	swap_window_display(display);
 }
 
 /*
@@ -1254,9 +1267,16 @@ BUILT_IN_COMMAND(xevalcmd)
 			char *s;
 			int val;
 
-			/* No argument means no commands means ignore it */
+			/* 
+			 * No argument means no commands means ignore it.
+			 * (break, don't return -- an earlier --window may
+			 * have pushed a context that must be popped
+			 * 
+			 * "args" is empty if this happens, so the runcmds()
+			 * below is harmless.
+			 */
 			if (!(s = next_arg(args, &args)))
-				return;
+				break;
 
 			val = serverdesc_lookup(s);
 			if (is_server_registered(val))
@@ -1268,6 +1288,9 @@ BUILT_IN_COMMAND(xevalcmd)
 
 			if ((win = lookup_window(next_arg(args, &args))) > 0)
 			{
+				/* What are you doing? */
+				if (l != -1)
+					pop_context(l);
 				l = set_context(from_server, win, get_who_sender(), get_who_from(), get_who_level());
 				make_window_current_by_refnum(win);
 			}
@@ -1383,6 +1406,7 @@ static void	eval_inputlist (void *args_, const char *line)
 	if (*args == '(') {
                 if (!(tmp = next_expr(&args, '('))) {
 			yell("INPUT: syntax error with arglist");
+			new_free(&save_args);
 			return;
 		}
                 runcmds_with_arglist(args, tmp, line);
@@ -1717,7 +1741,10 @@ struct 	epic_loadfile * elf;
 
 	    /* If no file resulted, then we're done. */
 	    if (!file_contents || !*file_contents)
+	    {
+		new_free(&expanded);
 		continue;
+	    }
 
 	    /* Now process the file */
             load_level[load_depth].filename = expanded;
@@ -1736,6 +1763,8 @@ struct 	epic_loadfile * elf;
 	    new_free(&load_level[load_depth].package);
 	    new_free(&file_contents);
 	}
+
+	new_free(&file_contents);
 
 	/*
 	 * Restore some sanity
@@ -2147,7 +2176,12 @@ static void	loader_pf (const char *file_contents, off_t file_contents_size, cons
 	    comment = 1;
 	}
 
-	while (!string_feof(file_contents, file_contents_size))
+	/*
+	 * Because 'this_char' holds the next byte to process,
+	 * we should process it first, before checking to see whether
+	 * it was the final byte to process (string_feof())
+	 */
+	for (;;)
 	{
 	    do
 	    {
@@ -2191,6 +2225,8 @@ static void	loader_pf (const char *file_contents, off_t file_contents_size, cons
 		buffer = buffer_;
 	    }
 
+	    if (string_feof(file_contents, file_contents_size))
+		break;
 	    this_char = string_fgetc(&file_contents, &file_contents_size);
 	}
 
@@ -2249,13 +2285,19 @@ BUILT_IN_COMMAND(oper)
 BUILT_IN_COMMAND(pingcmd)
 {
 	Timespec	t;
-	char *		buffer;
+	char *		buffer = NULL;
 
-	buffer = alloca(64);
+	if (!args || !*args)
+	{
+		say("Usage: /PING <target|*>");
+		return;
+	}
+
 	get_time(&t);
-	snprintf(buffer, 63, "%s PING %ld %ld", args, 
+	malloc_sprintf(&buffer, "%s PING %ld %ld", args, 
 				(long)t.tv_sec, (long)(t.tv_nsec / 1000));
 	ctcpcmd(NULL, buffer, empty_string);
+	new_free(&buffer);
 }
 
 BUILT_IN_COMMAND(pop_cmd)
@@ -2514,7 +2556,13 @@ BUILT_IN_COMMAND(send_kick)
 
 	comment = coalesce(args, empty_string);
 	if (!strcmp(channel, "*"))
-		channel = get_window_echannel(0);
+	{
+		if (!(channel = get_window_echannel(0)))
+		{
+			say("KICK * is valid only when you are on a channel");
+			return;
+		}
+	}
 
 	recode_text = outbound_recode(channel, from_server, comment, &extra);
 	send_to_server_with_payload(recode_text, "KICK %s %s", channel, kickee);
@@ -2988,6 +3036,7 @@ static int	chonk_message (const char *text, size_t *chonk)
 	else
 	{
 		int	    i;
+		size_t	    cut;
 
 		for (i = 0; i < 24; i++)
 		{
@@ -2999,7 +3048,16 @@ static int	chonk_message (const char *text, size_t *chonk)
 			}
 		}
 
-		*chonk += DEFAULT_CHONK;
+		/*
+		 * Even if there is no space nearby to cut cleanly on a word,
+		 * we should be careful not to cut in the middle of a code point.
+		 * So we back up until we find the start of a code point.
+		 */
+		cut = *chonk + DEFAULT_CHONK;
+		while (cut > *chonk + 1 && ((unsigned char)text[cut] & 0xC0) == 0x80)
+			cut--;
+		*chonk = cut;
+
 		return 1;
 	}
 }
@@ -3138,7 +3196,7 @@ struct target_type target[4] =
 	    {
 		/* XXX this is probably cheating. */
 		char *ptr = NULL;
-		malloc_sprintf(&ptr, "-W %s %s", current_nick + 2, text);
+		malloc_sprintf(&ptr, "-W %s -- %s", current_nick + 2, text);
 		xechocmd("XECHO", ptr, NULL);
 		new_free(&ptr);
 	    }
@@ -3191,14 +3249,24 @@ struct target_type target[4] =
 		if (hook && do_hook(target[i].hook_type, "%s %s", current_nick, text))
 			put_it(target[i].format, current_nick, text);
 
-		size_t chonk = 0;
-		while (chonk_message(recode_text, &chonk))
+		/*
+		 * Pre-encoded messages are CTCPs (from send_ctcp(), which
+		 * already caps their length).  Splitting one would break 
+		 * the \001...\001 framing, so don't chonk them.
+		 */
+		if (already_encoded)
+			send_to_server_with_payload(recode_text, "%s %s", target[i].command, current_nick);
+		else
 		{
-			char *s = malloc_strext(recode_text, chonk);
-			send_to_server_with_payload(s, "%s %s", target[i].command, current_nick);
-			recode_text += chonk;
-			chonk = 0;
-			new_free(&s);
+			size_t chonk = 0;
+			while (chonk_message(recode_text, &chonk))
+			{
+				char *s = malloc_strext(recode_text, chonk);
+				send_to_server_with_payload(s, "%s %s", target[i].command, current_nick);
+				recode_text += chonk;
+				chonk = 0;
+				new_free(&s);
+			}
 		}
 		set_server_sent_nick(from_server, current_nick);
 

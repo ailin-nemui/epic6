@@ -67,6 +67,7 @@
 
 static int	input_move_cursor (int dir, int refresh);
 static void	input_expand (void);
+static void	input_make_room (size_t);
 
 /*
  * This is how close you have to be to the edge of the screen before the
@@ -469,7 +470,6 @@ static int	retokenize_input (int start)
 	{
 		LOGICAL_CHARS[start] = 9999;
 		LOGICAL_COLUMN[start] = 0;
-		start++;
 	}
 
 	return 0;
@@ -1034,6 +1034,8 @@ static int	input_move_cursor (int direction, int refresh)
  */
 static void	set_input (const char *str)
 {
+	*INPUT_BUFFER = 0;
+	input_make_room(strlen(str));
 	strlcpy(INPUT_BUFFER, str, INPUT_BUFFER_SIZE);
 	START = 0;
 	LOGICAL_CURSOR = 0;
@@ -1426,6 +1428,7 @@ BUILT_IN_KEYBINDING(input_yank_cut_buffer)
 	if (!CUT_BUFFER)
 		return;
 
+	input_make_room(strlen(CUT_BUFFER));
 	ptr = LOCAL_COPY(CURSOR_SPOT);
 	*CURSOR_SPOT = 0;
 	ADD_TO_INPUT(CUT_BUFFER);
@@ -1591,6 +1594,10 @@ BUILT_IN_KEYBINDING(type_text)
 	char *	ptr;
 	int	x, totalcols;
 
+	if (!string)
+		return;
+	input_make_room(strlen(string));
+
 	ptr = LOCAL_COPY(CURSOR_SPOT);
 	*CURSOR_SPOT = 0;
 	ADD_TO_INPUT(string);
@@ -1725,3 +1732,17 @@ static void	input_expand (void)
 	new_free((char **)&old_logical_columns);
 	return;
 }
+
+/*
+ * input_make_room - Grow the input buffer until 'extra' more bytes fit.
+ *
+ * ADD_TO_INPUT() and set_input() are strlcat()/strlcpy() bounded by 
+ * INPUT_BUFFER_SIZE, so anything that inserts a whole string (not just
+ * one characteR) must call this first, or the text gets truncated.
+ */
+static void	input_make_room (size_t extra)
+{
+	while (strlen(INPUT_BUFFER) + extra >= (size_t)INPUT_BUFFER_SIZE)
+		input_expand();
+}
+

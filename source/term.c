@@ -1348,48 +1348,44 @@ void	term_set_rgb_background (int red, int green, int blue)
 	tputs_x(tiparm(term_get_capstr("setrgbb"), red, green, blue));
 }
 
-/*
- * For now, this will live here, but eventually it will grow awareness of output_screen
- * and screens will have output buffers which this will use.  one thing at a time for now
- */
-int	term_output_char (int c)
+static	char	term_output_buffer[BIG_BUFFER_SIZE];
+static	size_t	term_output_pos = 0;
+
+int	term_flush_output (void)
 {
-static 	char 	buffer[BIG_BUFFER_SIZE];
-static 	size_t 	pos = 0;
+	size_t	bytes_to_write;
+	size_t	total_written;
+	int	fd;
 
-	buffer[pos++] = (char)c;
+	bytes_to_write = term_output_pos;
+	total_written = 0;
+	term_output_pos = 0;
 
-	if (c == 0 || c == '\n' || pos == BIG_BUFFER_SIZE)
+	if (bytes_to_write == 0)
+		return 0;
+
+	if ((fd = get_screen_fdout(output_screen)) < 0)
+		return 0;
+
+	while (total_written < bytes_to_write)
 	{
-		size_t	bytes_to_write;
-		size_t	total_written;
-		int	fd;
+		ssize_t		result;
 
-		bytes_to_write = pos;
-		total_written = 0;
-		if ((fd = get_screen_fdout(output_screen)) < 0)
-		{
-			pos = 0;
-			return 0;	/* <sad trombone> */
-		}
-
-		// Standard write loop to handle partial writes
-		while (total_written < bytes_to_write) 
-		{
-			ssize_t		result;
-
-			result = write(fd, buffer + total_written, bytes_to_write - total_written);
-
-			/* Error handling needs to be better than this. */
-			if (result < 0) {
-				pos = 0; 
-				return -1;
-			}
-			total_written += (size_t)result;
-		}
-
-		// Reset buffer position after successful flush
-		pos = 0;
+		result = write(fd, term_output_buffer + total_written, bytes_to_write - total_written);
+		if (result < 0)
+			return -1;
+		total_written += (size_t) result;
 	}
+
 	return 0;
 }
+
+int	term_output_char (int c)
+{
+	term_output_buffer[term_output_pos++] = (char)c;
+
+	if (c == 0 || c == '\n' || term_output_pos == BIG_BUFFER_SIZE)
+		return term_flush_output();
+	return 0;
+}
+

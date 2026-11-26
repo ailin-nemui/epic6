@@ -87,7 +87,7 @@ static FILE *	open_log (const char *logfile, FILE **fp)
 		return NULL;
 	}
 
-	if (normalize_filename(tempname, fullname))
+	if (expand_twiddle(tempname, fullname))
 	{
 		yell("Warning: I could not normalize the filename [%s] "
 			"-- using it as is.", tempname);

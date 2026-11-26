@@ -69,6 +69,7 @@ static void	run_queue (Queue **, const char *);
 static int	add_to_queue (Queue **, const char *, const char *, const char *);
 static void	delete_from_queue (Queue **, const char *, int);
 static void	run_one_queue (Queue **list, const char *name);
+static int	queue_has_entry (Queue *q, CmdList *c);
 
 BUILT_IN_COMMAND(queuecmd)
 {
@@ -335,6 +336,7 @@ static void	delete_queue (Queue **list, const char *name)
 		p->next = q->next;
 	}
 
+	new_free(&q->name);
 	new_free((char **)&q);
 	return;
 }
@@ -350,9 +352,9 @@ static void	run_one_queue (Queue **list, const char *name)
 	if (!(c = q->first))
 		return;
 
+	q->first = c->next;
 	if (c->what)
 		call_lambda_command("QUEUE", c->what, c->subargs);
-	q->first = c->next;
 	new_free(&c->subargs);
 	new_free(&c->what);
 	new_free((char **)&c);
@@ -370,8 +372,22 @@ static void	run_queue (Queue **list, const char *name)
 	}
 
 	for (c = q->first; c; c = c->next)
+	{
 	    if (c->what)
 		call_lambda_command("QUEUE", c->what, c->subargs);
+	    if (lookup_queue(list, name) != q || !queue_has_entry(q, c))
+		break;
+	}
+}
+
+static int	queue_has_entry (Queue *q, CmdList *c)
+{
+	CmdList *s;
+
+	for (s = q->first; s; s = s->next)
+		if (s == c)
+			return 1;
+	return 0;
 }
 
 static int	add_to_queue (Queue **list, const char *name, const char *what, const char *subargs)

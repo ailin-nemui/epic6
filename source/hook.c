@@ -474,7 +474,10 @@ static int	add_hook (int which, char *nick, ArgList *arglist, char *stuff, int n
 	new_h->sernum = sernum;
 	new_h->flexible = flexible;
 	new_h->skip = 0;
+	if (new_h->arglist)
+		destroy_arglist(&new_h->arglist);
 	new_h->arglist = arglist;
+	new_free(&new_h->filename);
 	if (current_package())
 	    malloc_strcpy(&new_h->filename, current_package());
 	new_h->next = NULL;
@@ -2402,7 +2405,7 @@ char *hookctl (char *input)
 				/* Just to start off */
 				retval = new_malloc(128);
 				*retval = 0;
-				blah = alloca(10);
+				blah = alloca(16);
 
 				/* ON <SERIAL-INDICATOR><NOISE><TYPE> <SERIAL-NUMBER>
 						<QUOTE><PATTERN><QUOTE> {<STUFF>} */
@@ -2420,7 +2423,7 @@ char *hookctl (char *input)
 
 				if (hook->sernum)
 				{
-					snprintf(blah, 10, " %d", hook->sernum);
+					snprintf(blah, 16, " %d", hook->sernum);
 					malloc_strcat(&retval, blah);
 				}
 
@@ -2530,6 +2533,11 @@ char *hookctl (char *input)
 			if (atoi(hookname) == -1)
 			{
 				if (current_hook == NULL)
+					RETURN_EMPTY;
+				/* If you deleted it already, you lose. */
+				if (current_hook->userial < 0 ||
+				    current_hook->userial >= hooklist_size ||
+				    hooklist[current_hook->userial] == NULL)
 					RETURN_EMPTY;
 				hooknum = hooklist[current_hook->userial]->type;
 			}
@@ -2740,6 +2748,8 @@ char *hookctl (char *input)
 			for (hook = hook_functions[hooknum].list; hook; hook = hook->next)
 			{
 				Hook *besthook = NULL;
+
+				bestmatch = 0;
 				if (hook->sernum < sernum)
 					continue;
 				
@@ -2751,7 +2761,7 @@ char *hookctl (char *input)
 					if (hook->flexible)
 					{
 						char *tmpnick;
-						tmpnick = expand_alias(hook->nick, empty_string);
+						tmpnick = expand_alias(hook->nick, buffer);
 						currmatch = wild_match(tmpnick, buffer);
 						new_free(&tmpnick);
 					}

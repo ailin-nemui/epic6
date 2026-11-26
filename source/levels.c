@@ -133,7 +133,7 @@ char *	get_all_levels (void)
 {
 	char *	buffer = NULL;
 	int	i;
-	int	next = 1;
+	int	next = 0;
 
 	for (i = 0; i < level_bucket->numitems; i++)
 	{
@@ -152,7 +152,7 @@ static const char *	mask_to_positive_str (const Mask *mask)
 {
 static	char	buffer[512];
 	int	i;
-	int	next = 1;
+	int	next = 0;
 
 	*buffer = 0;
 	for (i = 0; i < level_bucket->numitems; i++)
@@ -176,7 +176,7 @@ static const char *	mask_to_negative_str (const Mask *mask)
 {
 static	char	buffer[512];
 	int	i;
-	int	next = 1;
+	int	next = 0;
 
 	*buffer = 0;
 	strlcpy(buffer, "ALL", sizeof buffer);

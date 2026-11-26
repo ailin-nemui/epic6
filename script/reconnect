@@ -117,7 +117,7 @@ addset auto_reconnect bool {
 				if (auto_reconnect_delay_method == [on]) {
 					@i = auto_reconnect_join_delay;
 					fe chans chan {
-						timer $i quote join $chan;
+						timer $i auto_reconnect.join_one $encode($chan);
 						@i++;
 					};
 				} else {
@@ -155,6 +155,9 @@ addset auto_reconnect bool {
 			@ ::auto_reconnect[$group_enc][keys] = notw($idx $auto_reconnect[$group_enc][keys]);
 			@ ::auto_reconnect[$group_enc][wins] = notw($idx $auto_reconnect[$group_enc][wins]);
 
+		};
+		alias auto_reconnect.join_one (chan_enc, void) {
+			quote join $decode($chan.enc);
 		};
 		alias auto_reconnect.handler (server, void) {
 			@ :server_name = serverctl(GET $server NAME);
@@ -269,9 +272,10 @@ addset auto_reconnect bool {
 		on #-server_state 100 -'% % ACTIVE';
 		on #-reconnect_required 100 -*;
 		on #-channel_lost 100 -*;
-		alais -lsreconnects;
+		alias -lsreconnects;
 		alias -rmreconnect;
 		alias -auto_reconnect.handler;
+		alias -auto_reconnect.join_one;
 	};
 };
 

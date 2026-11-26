@@ -947,8 +947,9 @@ char *	print_arglist (ArgList *args)
 
 	    if (args->defaults[i])
 	    {
-		malloc_strcat(&retval, " default ");
-		malloc_strcat(&retval, args->defaults[i]);
+		/* The argument to 'default' is always taken as a dword */
+		malloc_strcat(&retval, " default");
+		malloc_strcat_word(&retval, space, args->defaults[i], DWORD_YES);
 	    }
 	}
 
@@ -2552,8 +2553,18 @@ static char *	get_variable_with_args (const char *str, const char *args)
 		copy = 0;
 */
 
+	/* Just in case you do something silly, like $::HOME */
 	if (ret == NULL && local != 1)
-		copy = 1, ret = getenv(str);
+	{
+		const char *	envname = str;
+
+		if (local == -1)
+		{
+			while (*envname == ':')
+				envname++;
+		}
+		copy = 1, ret = getenv(envname);
+	}
 
 	if (ret == NULL)
 	{
@@ -2950,6 +2961,11 @@ int	stack_pop_cmd_alias (const char *name)
 	malloc_strcpy(&item->user_command_package, s->user_command_package);
 	new_free(&s->user_command);
 	new_free(&s->user_command_package);
+
+	/* The saved arglist goes back with the saved body */
+	destroy_arglist(&item->arglist);
+	item->arglist = s->arglist;
+	s->arglist = NULL;
 
 	if (GC_symbol(s, NULL, -1))
 		sym->saved = ss;
@@ -3515,6 +3531,21 @@ char    *symbolctl      (char *input)
 
 		if (!input || !*input)
 		    all = 1;
+
+		/*
+		 * Note that if you say "delete all", and that symbol
+		 * is a builtin /set, well -- you can't delete builtin /set's.
+		 * The question then is whether this shouold try to delete 
+		 * everything else (historical behavior) or should it refuse 
+		 * to delete anything at all? (what the llm suggested)
+		 * I decided the historical behavior is preferable.
+		 * However, i tweaked it so it doesn't return 0 if you delete
+		 * all and there's a builtin set,  it just doesn't delete it.
+		 */
+
+		if ((all || !my_stricmp(input, "BUILTIN_VARIABLE")) &&
+				s->builtin_variable && is_var_builtin(symbol))
+			RETURN_INT(0);
 		if (all || !my_stricmp(input, "ASSIGN")) {
 		    new_free(&s->user_variable);
 		    s->user_variable_stub = 0;
@@ -3533,9 +3564,10 @@ char    *symbolctl      (char *input)
 		if (all || !my_stricmp(input, "BUILTIN_EXPANDO"))
 		    s->builtin_expando = NULL;
 		if (all || !my_stricmp(input, "BUILTIN_VARIABLE")) {
-		    if (s->builtin_variable && is_var_builtin(symbol))
-			RETURN_INT(0);
-		    if (s->builtin_variable) {
+		    if (s->builtin_variable && is_var_builtin(symbol)) {
+			if (!all)
+				RETURN_INT(0);
+		    } else if (s->builtin_variable) {
 			new_free(&s->builtin_variable->script);
 			if (s->builtin_variable->type == STR_VAR)
 			{

@@ -207,6 +207,7 @@ typedef struct
         void    (*func) (void *); 	/* func called when var is set */
 	char *		script;		/* script called when var is set */
         unsigned short  pending;        /* set when it is being changed (prevents recursion) */
+	unsigned short	hooking;	/* set while /ON SET is offered (prevents /ON SET recursion) */
 }       IrcVariable;
 
 

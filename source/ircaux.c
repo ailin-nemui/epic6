@@ -1250,7 +1250,7 @@ char *	lower (char *str)
  * 	This function should correctly handle case insensitivity in 
  *	*any* language, as long as your system's towupper_l() works.
  */
-ssize_t	stristr (const char *big, const char *small)
+static const char *	stristr_ptr (const char *big, const char *small)
 {
 	const char *p;
 	int	smalllen;
@@ -1258,13 +1258,13 @@ ssize_t	stristr (const char *big, const char *small)
 
 	/* There must be both a source string and a search string */
 	if (!big || !*big || !small || !*small)
-		return -1;
+		return NULL;
 
 	smalllen = quick_code_point_count(small);
 
 	/* The search string must be shorter than the source string */
 	if (smalllen > quick_code_point_count(big))
-		return -1;
+		return NULL;
 
 	/*
 	 * For each byte in 'big' (-> p)
@@ -1287,7 +1287,7 @@ ssize_t	stristr (const char *big, const char *small)
 	 	 * Calculate where I am in 'big'
 		 */
 		if (!my_strnicmp(p, small, smalllen))
-			return quick_code_point_index(big, p);
+			return p;
 
 		/*
 		 * Although we support 'big' and 'small' being UTF-8,
@@ -1314,10 +1314,39 @@ ssize_t	stristr (const char *big, const char *small)
 
 		/* Not found */
 		if (d == 0)
-			return -1;
+			return NULL;
 	}
 
-	return -1;
+	return NULL;
+}
+
+ssize_t		stristr (const char *big, const char *small)
+{
+	const char *	p;
+
+	if (!(p = stristr_ptr(big, small)))
+		return -1;
+	return quick_code_point_index(big, p);
+}
+
+/*
+ * stristr_bytes - like stristr() but returns byte offset into big.
+ *
+ * Use this when you are going to do ptr arithmetic on 'big',
+ * 	(big + offset, big[offset] = 0, etc).
+ * stristr() is utf8 aware and returns code points (for the user)
+ *
+ * Return value:
+ *	-1	'small' is not found in 'big'
+ *	>= 0	'small's starts at big + retval
+ */
+ssize_t		stristr_bytes (const char *big, const char *small)
+{
+	const char *	p;
+
+	if (!(p = stristr_ptr(big, small)))
+		return -1;
+	return (ssize_t)(p - big);
 }
 
 /*******************************************************/
@@ -1816,6 +1845,11 @@ char *	strlopencpy (char *dest, size_t maxlen, ...)
  * IMPORTANT!
  *   You must have some sort of fallback plan if this fails!
  *   Do not just ignore the return value, or use 'result' if it fails!
+ *
+ * Note:
+ *	Use expand_twiddle() if you don't know if the file exists;
+ *	Or, use expand_twiddle() if this returns -1.
+ *	Be prepared for expand_twiddle() to fail, too!
  */
 int	normalize_filename (const char *str, Filename result)
 {
@@ -4457,7 +4491,7 @@ char *	substitute_string (const char *string, const char *oldstr, const char *ne
 	char *	retval;
 	int	i;
 	size_t	retvalsize;
-	size_t	oldlen, oldcplen;
+	size_t	oldlen, oldcplen, minmatch;
 	size_t	newlen;
 	size_t	stringlen;
 	const char *	p;
@@ -4481,7 +4515,15 @@ char *	substitute_string (const char *string, const char *oldstr, const char *ne
 
 	newlen = strlen(newstr);
 	stringlen = strlen(string);
-	retvalsize = (((stringlen / oldlen) + 1) * newlen) + (stringlen * 2);
+
+	/*
+	 * Each match consumes at least 'oldlen' bytes when case sensitive.
+	 * When case insensitive, the matched text can be shorter than
+	 * 'oldstr' (eg, 'ı' (2 bytes) matches 'i' (1 byte)). bit eacj
+	 * matched code point still consumes at least one byte.
+	 */
+	minmatch = (case_sensitive == 1) ? oldlen : ((oldcplen) ? oldcplen : 1);
+	retvalsize = (((stringlen / minmatch) + 1) * newlen) + (stringlen * 2);
 
 	/* 
 	 * Oh, what the hey...
@@ -4502,6 +4544,7 @@ char *	substitute_string (const char *string, const char *oldstr, const char *ne
 	    if (max_matches > 0)
 	    {
 		int	found = 0;
+		size_t	matchlen = oldlen;
 
 		/* For case sensitive searches, we use strncmp */
 		if (case_sensitive == 1)
@@ -4513,7 +4556,28 @@ char *	substitute_string (const char *string, const char *oldstr, const char *ne
 		else
 		{
 			if (!my_strnicmp(p, oldstr, oldcplen))
+			{
+				const char *	q;
+				size_t		n;
+				ptrdiff_t	off;
+
 				found = 1;
+
+				/*
+				 * The matched text might not be the
+				 * same number of bytes as 'oldlen',
+				 * so measure how many bytes the 
+				 * oldcplen code points take up here.
+				 */
+				for (q = p, n = 0; n < oldcplen; n++)
+				{
+					if (next_code_point2(q, &off, 1) == 0)
+						break;
+					q += off;
+				}
+				if ((matchlen = q - p) < 1)
+					matchlen = 1;
+			}
 		}
 
 		/* If we found it... */
@@ -4526,7 +4590,7 @@ char *	substitute_string (const char *string, const char *oldstr, const char *ne
 				retval[i++] = *s;
 			if (global == 0)
 				global = -1;
-			p += oldlen - 1;
+			p += matchlen - 1;
 
 			/* We decrease the number of permitted substitutions */
 			max_matches--;
@@ -4696,8 +4760,31 @@ char *	fix_string_width (const char *orig_str, int justify, int fillchar, size_t
 	new_str = input;
 	if (chop)
 	{
+		int	cols_new;
+
 		chop_columns((char **)&new_str, left_chop);
 		chop_final_columns((char **)&new_str, right_chop);
+
+		/*
+		 * A double width character can't be cut in half, so if
+		 * one straddles a chop point we may be a column too wide
+		 * (chop_final_columns keeps it) or too narrow 
+		 * (chop_columns drops it).  Fix that up so the result
+		 * really is 'newlen' columns.
+		 */
+		cols_new = (int)output_with_count(new_str, 0, 0);
+		if (cols_new > (int)newlen)
+		{
+			chop_final_columns((char **)&new_str, cols_new - (int)newlen + 1);
+			cols_new = (int)output_with_count(new_str, 0, 0);
+		}
+		if (adjust_columns < 0 && cols_new < (int)newlen)
+		{
+			if (justify == 1)
+				left_add += (int)newlen - cols_new;
+			else
+				right_add += (int)newlen - cols_new;
+		}
 	}
 
 	/* Assemble the final string */

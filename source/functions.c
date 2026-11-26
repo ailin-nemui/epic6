@@ -2724,6 +2724,8 @@ BUILT_IN_FUNCTION(function_after, word)
 	long		numint;
 	ptrdiff_t	offset;
 	int		found;
+	char *		match;
+	ptrdiff_t	cplen;
 
 	GET_DWORD_ARG(tmp, word);
 	numint = my_atol(tmp);
@@ -2738,8 +2740,9 @@ BUILT_IN_FUNCTION(function_after, word)
 		chars = tmp;
 	}
 
+	/* Start at the null */
 	if (numint < 0 && strlen(word))
-		pointer = word + strlen(word) - 1;
+		pointer = word + strlen(word);
 	else
 		pointer = word;
 
@@ -2748,7 +2751,11 @@ BUILT_IN_FUNCTION(function_after, word)
 	if (found == 0)
 		RETURN_EMPTY;
 
-	RETURN_STR(pointer + offset + 1);
+	/* Skip over the whole matched code point, not just one byte */
+	match = pointer + offset;
+	if (next_code_point2(match, &cplen, 0) <= 0 || cplen < 1)
+		cplen = 1;
+	RETURN_STR(match + cplen);
 }
 
 /*
@@ -4691,7 +4698,7 @@ BUILT_IN_FUNCTION(function_unlink, words)
 		char *fn = new_next_arg(words, &words);
 		if (!fn || !*fn)
 			fn = words, words = NULL;
-		if (normalize_filename(fn, expanded))
+		if (expand_twiddle(fn, expanded))
 			failure++;
 		else if (unlink(expanded))
 			failure++;
@@ -4708,11 +4715,11 @@ BUILT_IN_FUNCTION(function_rename, words)
 	Filename expanded2;
 
 	GET_DWORD_ARG(filename1, words)
-	if (normalize_filename(filename1, expanded1))
+	if (expand_twiddle(filename1, expanded1))
 		RETURN_INT(-1);
 
 	GET_DWORD_ARG(filename2, words)
-	if (normalize_filename(filename2, expanded2))
+	if (expand_twiddle(filename2, expanded2))
 		RETURN_INT(-1);
 
 	RETURN_INT(rename(expanded1, expanded2));
@@ -4729,7 +4736,7 @@ BUILT_IN_FUNCTION(function_rmdir, words)
 		char *fn = new_next_arg(words, &words);
 		if (!fn || !*fn)
 			fn = words, words = NULL;
-		if (normalize_filename(fn, expanded))
+		if (expand_twiddle(fn, expanded))
 			failure++;
 		else if (rmdir(expanded))
 			failure++;
@@ -5159,6 +5166,8 @@ BUILT_IN_FUNCTION(function_sortby, words)
 	char	*retval;
 	char *	code;
 	int	block;
+	char *	saved_sortby_code;
+	int	saved_sortby_block;
 
 	if (*words == '{')
 	{
@@ -5178,6 +5187,10 @@ BUILT_IN_FUNCTION(function_sortby, words)
 	if (!(wordc = split_wordlist(words, &wordl, DWORD_DWORDS)))
 		RETURN_EMPTY;
 
+	saved_sortby_code = sortby_code;
+	sortby_code = NULL;
+	saved_sortby_block = sortby_block;
+
 	malloc_strcpy(&sortby_code, code);
 	sortby_block = block;
 
@@ -5185,7 +5198,8 @@ BUILT_IN_FUNCTION(function_sortby, words)
 	retval = unsplitw(&wordl, wordc, DWORD_DWORDS);
 
 	new_free(&sortby_code);
-	sortby_block = 0;
+	sortby_code = saved_sortby_code;
+	sortby_block = saved_sortby_block;
 	RETURN_MSTR(retval);
 }
 
@@ -5277,19 +5291,23 @@ BUILT_IN_FUNCTION(function_glob, word)
 		   /* The CTCP enquoting is intentional, probably
 		    * to do de-\-ing */
 		    freepath = path = transform_string_dyn("-CTCP", path, 0, NULL);
-		    RETURN_IF_EMPTY(path);
+		    if (!path || !*path)
+		    {
+			new_free(&freepath);
+			continue;
+		    }
 		}
 		expand_twiddle(path, path2);
 
-		if ((numglobs = glob(path2, GLOB_MARK, NULL, &globbers)) < 0)
+		/*
+		 * glob() returns 0 (success) or anything else (failure)
+		 * It isn't required for "anything else" to be < 0.
+		 */
+		if ((numglobs = glob(path2, GLOB_MARK, NULL, &globbers)) != 0)
 		{
-			/* 
-			 * For backwards compatability, 
-			 * zero matches yields an empty return value.
-			 */
-			if (numglobs == GLOB_NOMATCH)
-				RETURN_EMPTY;
-			RETURN_INT(numglobs);
+			globfree(&globbers);
+			new_free(&freepath);
+			continue;
 		}
 
 		for (i = 0; i < globbers.gl_pathc; i++)
@@ -5325,7 +5343,7 @@ BUILT_IN_FUNCTION(function_mkdir, words)
 		char *fn = new_next_arg(words, &words);
 		if (!fn || !*fn)
 			fn = words, words = NULL;
-		if (normalize_filename(fn, expanded))
+		if (expand_twiddle(fn, expanded))
 			failure++;
 		else if (mkdir(expanded, 0777))
 			failure++;
@@ -5938,7 +5956,7 @@ BUILT_IN_FUNCTION(function_count, input)
 
 	for (;;)
 	{
-		if ((span = stristr(str2, str)) < 0)
+		if ((span = stristr_bytes(str2, str)) < 0)
 			break;
 
 		count++;
@@ -6199,7 +6217,7 @@ char *	function_cparse (char *input)
 
 	for (i = 0, j = 0, max = strlen(stuff); i < max; i++)
 	{
-		if (stuff[i] == '%')
+		if (stuff[i] == '%' && stuff[i+1])
 		{
 		    i++;
 		    switch (stuff[i])
@@ -6501,7 +6519,7 @@ BUILT_IN_FUNCTION(function_mask, args)
 	}
 
 	buff = (char *) new_malloc(BIG_BUFFER_SIZE + 1);
-	size = strlen(my_hostname) + 2;
+	size = strlen(my_hostname) + 3;
 	dbuff = (char *) new_malloc(size);
 	p = dmask = dbuff + 1;
 	strlcpy(p, my_hostname, size);
@@ -7308,6 +7326,7 @@ BUILT_IN_FUNCTION(function_prefix, input)
 	if (numwords == 0)
 		RETURN_EMPTY;		/* "Oh bother," said pooh. */
 
+	/* XXX Shouldn't this be a quick_code_point_count? */
 	max_len = strlen(words[0]);
 
 	for (len_index = 1; len_index <= max_len; len_index++)
@@ -7323,10 +7342,25 @@ BUILT_IN_FUNCTION(function_prefix, input)
 		 * until one of them doesnt work, and then we exit right
 		 * there.
 		 */
+		/* -- note -- my_strnicmp() is utf8 aware */
 		if (my_strnicmp(words[0], words[word_index], len_index))
 		{
-			retval = new_malloc(len_index + 1);
-			strlcpy(retval, words[0], len_index);
+			/* so this needs to be utf-8 aware */
+			const char *	q;
+			int		n;
+			ptrdiff_t	off;
+			size_t		bytes;
+
+			q = words[0];
+			for (n = 0; n < len_index - 1 && *q; n++)
+			{
+				if (next_code_point2(q, &off, 1) <= 0)
+					break;
+				q += off;
+			}
+			bytes = (size_t)(q - words[0]);
+			retval = new_malloc(bytes + 1);
+			strlcpy(retval, words[0], bytes + 1);
 			new_free((char **)&words);
 			return retval;
 		}
@@ -8036,6 +8070,8 @@ BUILT_IN_FUNCTION(function_levelwindow, input)
 
 	GET_INT_ARG(server, input);
 	str_to_mask(&mask, input, &rejects);	/* Errors are just ignored */
+	new_free(&rejects);			/* I don't care... */
+
 	while (traverse_all_windows2(&window))
 	{
 	    memset(&window_mask, 0, sizeof(window_mask));
@@ -9004,6 +9040,15 @@ static int implode_struct_var(char *var, cJSON *parent)
 	return err;
 }
 
+#define KWARG_STR_TO_LOCAL(x)						\
+	do {								\
+		if ((x)) {						\
+			char *kw_ = (char *)(intptr_t)(x);		\
+			(x) = LOCAL_COPY(kw_);				\
+			new_free(&kw_);					\
+		}							\
+	} while (0)
+
 BUILT_IN_FUNCTION(function_json_implode, input)
 {
 	const char *	var = NULL;
@@ -9023,7 +9068,10 @@ BUILT_IN_FUNCTION(function_json_implode, input)
 	};
 
 	if (input && *input == '{')
+	{
 		parse_kwargs(kwargs, input);
+		KWARG_STR_TO_LOCAL(var);
+	}
 	else
 		GET_FUNC_ARG(var, input);
 
@@ -9400,6 +9448,8 @@ BUILT_IN_FUNCTION(function_pledge, input)
 		};
 
 		parse_kwargs(kwargs, input);
+		KWARG_STR_TO_LOCAL(promises);
+		KWARG_STR_TO_LOCAL(execpromises);
 	}
 	else
 		promises = input;
@@ -9475,6 +9525,8 @@ BUILT_IN_FUNCTION(function_unveil, input)
 		};
 
 		parse_kwargs(kwargs, input);
+		KWARG_STR_TO_LOCAL(path);
+		KWARG_STR_TO_LOCAL(permissions);
 	}
 	else
 	{
@@ -9618,7 +9670,7 @@ const 	char 	*part3;
 		RETURN_EMPTY;
 	}
 
-	if ((offset = stristr(value, input)) < 0)
+	if ((offset = stristr_bytes(value, input)) < 0)
 	{
 		/* Not found */
 		part3 = empty_string;

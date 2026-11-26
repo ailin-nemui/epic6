@@ -561,8 +561,9 @@ struct my_term {
 	/* Output just one character (but it gets line buffered) */
 	/* Make sure to call term_flush() when you're done! */
 	int     	term_output_char 	(int c);
+	int		term_flush_output	(void);
 
-#define term_flush()		term_output_char(0)
+#define term_flush()		term_flush_output()
 
 #endif /* _TERM_H_ */
 

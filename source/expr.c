@@ -603,7 +603,7 @@ static	char	*alias_special_char (char **buffer, char *ptr, const char *args, cha
 				ptr++;
 				my_upper = parse_number(&ptr);
 				if (my_upper == -1)
-				    return endstr(ptr); /* error */
+					return ptr;
 			    }
 
 			    /*

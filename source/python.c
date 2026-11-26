@@ -296,9 +296,7 @@ PYTHON(expr)
 	}
 
 	exprval = parse_inline(str, "");
-	if (!(retval = Py_BuildValue("z", exprval))) {
-		return NULL;
-	}
+	retval = Py_BuildValue("z", exprval);
 	new_free(&exprval);
 	return retval;
 }
@@ -417,6 +415,13 @@ const 	char *	alias = NULL;
 		return NULL;
 	}
 
+	if (!symbol) {
+		PyErr_Format(PyExc_TypeError, "The name must be a string, not None");
+		return NULL;
+	}
+	symbol = LOCAL_COPY(symbol);
+	my_args = LOCAL_COPY(my_args ? my_args : empty_string);
+
 	upper(symbol);
 	alias = get_cmd_alias(symbol, &arglist, &builtin);
 	if (alias) 
@@ -473,8 +478,15 @@ PYTHON(call_function)
 	char *	funcval = NULL;
 
 	if (!PyArg_ParseTuple(args, "zz", &symbol, &my_args)) {
-		return PyLong_FromLong(-1);
+		return NULL;
 	}
+
+	if (!symbol) {
+		PyErr_Format(PyExc_TypeError, "The name must be a string, not None");
+		return NULL;
+	}
+	symbol = LOCAL_COPY(symbol);
+	my_args = LOCAL_COPY(my_args ? my_args : empty_string);
 
 	upper(symbol);
         alias = get_func_alias(symbol, &arglist, &builtin);
@@ -520,6 +532,11 @@ PYTHON(get_set)
 		return NULL;
 	}
  
+	if (!symbol) {
+		PyErr_Format(PyExc_TypeError, "The name must be a string, not None");
+		return NULL;
+	}
+	symbol = LOCAL_COPY(symbol);
 	upper(symbol);
 	if (make_string_var2(symbol, &funcval) < 0)
 	{
@@ -563,6 +580,11 @@ PYTHON(get_assign)
 		return NULL;
 	}
 
+	if (!symbol) {
+		PyErr_Format(PyExc_TypeError, "The name must be a string, not None");
+		return NULL;
+	}
+	symbol = LOCAL_COPY(symbol);
 	upper(symbol);
         if (!(assign = get_var_alias(symbol, &efunc, &sfunc)))
 	{
@@ -609,6 +631,11 @@ PYTHON(get_var)
 		return NULL;
 	}
 
+	if (!symbol) {
+		PyErr_Format(PyExc_TypeError, "The name must be a string, not None");
+		return NULL;
+	}
+	symbol = LOCAL_COPY(symbol);
 	upper(symbol);
 	funcval = get_variable(symbol); 
 	retval = Py_BuildValue("z", funcval);
@@ -711,7 +738,7 @@ void	init_python_fd_callbacks (void)
 
 PythonFDCallback *	get_python_fd_callback (int fd)
 {
-	if (fd < 0 || fd > IO_ARRAYLEN)
+	if (fd < 0 || fd >= IO_ARRAYLEN)
 		return NULL;
 
 	return python_fd_callback[fd];
@@ -720,6 +747,9 @@ PythonFDCallback *	get_python_fd_callback (int fd)
 int	set_python_fd_callback (int fd, PythonFDCallback *callback)
 {
 	if (callback == NULL)
+		return -1;
+
+	if (fd < 0 || fd >= IO_ARRAYLEN)
 		return -1;
 
 	if (python_fd_callback[fd] && python_fd_callback[fd] != callback)
@@ -741,9 +771,9 @@ PythonFDCallback *	new_python_fd_callback (int fd)
 
 	callback= (PythonFDCallback *)new_malloc(sizeof(PythonFDCallback));
 	callback->fd = fd;
-	callback->read_callback = NULL;
-	callback->write_callback = NULL;
-	callback->except_callback = NULL;
+	Py_CLEAR(callback->read_callback);
+	Py_CLEAR(callback->write_callback);
+	Py_CLEAR(callback->except_callback);
 	callback->flags = 0;
 	set_python_fd_callback(fd, callback);
 	return callback;
@@ -787,7 +817,7 @@ int 	call_python_function_1arg (PyObject *pFunc, int fd)
 	PyObject *pArgs = NULL, *pRetVal = NULL;
 	/* PyObject *retval_repr = NULL; */
 
-	if (!PyCallable_Check(pFunc))
+	if (!pFunc || !PyCallable_Check(pFunc))
 	{
 		my_error("python_fd_callback: The callback was not a function");
 		goto c_p_f_error;
@@ -806,19 +836,16 @@ int 	call_python_function_1arg (PyObject *pFunc, int fd)
 	if (!(pRetVal = PyObject_CallObject(pFunc, pArgs)))
 		goto c_p_f_error;
 
-        if (!(/*retval_repr = */PyObject_Repr(pRetVal)))
-		goto c_p_f_error;
-
-	goto c_p_f_cleanup;
-
-c_p_f_error:
-	output_traceback();
-	return -1;
-
-c_p_f_cleanup:
 	Py_XDECREF(pArgs);
 	Py_XDECREF(pRetVal);
 	return 0;
+
+c_p_f_error:
+	output_traceback();
+	Py_XDECREF(args_py);
+	Py_XDECREF(pArgs);
+	Py_XDECREF(pRetVal);
+	return 1;
 }
 
 void	do_python_fd (int fd)
@@ -946,6 +973,11 @@ static	PyObject *	epic_callback_when_readable (PyObject *__U(self), PyObject *__
 		return NULL;
 	}
 
+	if (fd < 0 || fd >= IO_ARRAYLEN) {
+		PyErr_Format(PyExc_ValueError, "fd %ld is out of range", fd);
+		return NULL;
+	}
+
 	/*
 	 * 1. Look up python fd record, create if necessary
 	 * 2. Set read_callback in the python fd record
@@ -959,7 +991,11 @@ static	PyObject *	epic_callback_when_readable (PyObject *__U(self), PyObject *__
 			new_close_with_option(fd, 1);
 	}
 
-	callback->write_callback = NULL;
+	Py_XINCREF(read_callback);
+	Py_XINCREF(except_callback);
+	Py_CLEAR(callback->write_callback);
+	Py_CLEAR(callback->read_callback);
+	Py_CLEAR(callback->except_callback);
 	callback->read_callback = read_callback;
 	callback->except_callback = except_callback;
 	callback->flags = flags;
@@ -1014,6 +1050,11 @@ static	PyObject *	epic_callback_when_writable (PyObject *__U(self), PyObject *__
 		return NULL;
 	}
 
+	if (fd < 0 || fd >= IO_ARRAYLEN) {
+		PyErr_Format(PyExc_ValueError, "fd %ld is out of range", fd);
+		return NULL;
+	}
+
 	/*
 	 * 1. Look up python fd record, create if necessary
 	 * 2. Set write_callback in the python fd record
@@ -1027,7 +1068,11 @@ static	PyObject *	epic_callback_when_writable (PyObject *__U(self), PyObject *__
 			new_close_with_option(fd, 1);
 	}
 
-	callback->read_callback = NULL;
+	Py_XINCREF(write_callback);
+	Py_XINCREF(except_callback);
+	Py_CLEAR(callback->read_callback);
+	Py_CLEAR(callback->write_callback);
+	Py_CLEAR(callback->except_callback);
 	callback->write_callback = write_callback;
 	callback->except_callback = except_callback;
 	callback->flags = flags;
@@ -1074,9 +1119,9 @@ static	PyObject *	epic_cancel_callback (PyObject *__U(self), PyObject *args)
 	 */
 	if ((callback = get_python_fd_callback(fd)))
 	{
-		callback->read_callback = NULL;
-		callback->write_callback = NULL;
-		callback->except_callback = NULL;
+		Py_CLEAR(callback->read_callback);
+		Py_CLEAR(callback->write_callback);
+		Py_CLEAR(callback->except_callback);
 		callback->flags = 0;
 		new_close_with_option(fd, 1);
 	}
@@ -1389,6 +1434,7 @@ c_p_d_cleanup:
 	Py_XDECREF(pFunc);
 	Py_XDECREF(pModule);
 	Py_XDECREF(pRetVal);
+	Py_XDECREF(retval_repr);
 
 	RETURN_MSTR(retvalstr);
 }
@@ -1433,40 +1479,30 @@ BUILT_IN_COMMAND(pydirect_cmd)
  */
 void	output_traceback (void)
 {
-	say("The python evaluation threw an exception.");
 	PyObject *ptype, *pvalue, *ptraceback;
-	PyObject *ptype_repr;
-	const char *ptype_str;
+	PyObject *	repr;
+	const char *	str;
 
-	PyErr_Print();
+	say("The python evaluation threw an exception.");
+
+	/* Don't use PyErr_Print(), it clears the error */
 	PyErr_Fetch(&ptype, &pvalue, &ptraceback);
+	PyErr_NormalizeException(&ptype, &pvalue, &ptraceback);
+
 	if (ptype != NULL)
 	{
-		ptype_repr = PyObject_Repr(ptype);
-		ptype_str = PyUnicode_AsUTF8(ptype_repr);
-		say("Exception Type: %s", ptype_str);
+		if ((repr = PyObject_Repr(ptype)) && (str = PyUnicode_AsUTF8(repr)))
+			say("Exception Type: %s", str);
+		Py_XDECREF(repr);
 	}
 	if (pvalue != NULL)
 	{
-		PyObject *pvalue_repr;
-		const char *pvalue_str;
-
-		pvalue_repr = PyObject_Repr(pvalue);
-		pvalue_str = PyUnicode_AsUTF8(pvalue_repr);
-		say("Value: %s", pvalue_str);
+		if ((repr = PyObject_Repr(ptype)) && (str = PyUnicode_AsUTF8(repr)))
+			say("Value: %s", str);
+		Py_XDECREF(repr);
 	}
-	if (ptraceback != NULL)
-	{
-		PyObject *ptraceback_repr;
-		const char *ptraceback_str;
-
-		ptraceback_repr = PyObject_Repr(ptraceback);
-		ptraceback_str = PyUnicode_AsUTF8(ptraceback_repr);
-		say("Traceback: %s", ptraceback_str);
-	}
-	Py_XDECREF(ptype);
-	Py_XDECREF(pvalue);
-	Py_XDECREF(ptraceback);
+	PyErr_Restore(ptype, pvalue, ptraceback);
+	PyErr_Print();
 	return;
 }
 

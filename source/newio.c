@@ -348,7 +348,7 @@ static int	unix_recv (int fd, int quiet, int __U(revents))
 	if (dgets_buffer(fd, buffer, c))
 	{
 		if (!quiet)
-		   syserr(SRV(fd), "unix_recv: dgets_buffer(%d, %*s) failed",
+		   syserr(SRV(fd), "unix_recv: dgets_buffer(%d, %.*s) failed",
 				fd, (int)c, buffer);
 		return -1;
 	}

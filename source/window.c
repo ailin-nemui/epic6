@@ -239,7 +239,7 @@ static	int	_invisible_list = -1;
 /*
  * Ditto for queries
  */
-static  int     current_query_counter = 0;
+static  int     current_query_counter = 1;
 
 /*
  * Ditto for scrollback items
@@ -3168,6 +3168,8 @@ const char *	get_window_equery (int refnum)
 
 	if ((win = get_window_by_refnum_direct(refnum)) == NULL)
 		return NULL;
+	if (win->query_counter == 0)
+		return NULL;
 	for (nick = win->nicks; nick; nick = nick->next)
 	{
 		if (((WNickList *)(nick->d))->counter == win->query_counter)
@@ -3194,6 +3196,8 @@ BUILT_IN_KEYBINDING(switch_query)
 	old_query = get_window_equery(0);
 	for (nick = win->nicks; nick; nick = nick->next)
 	{
+		if (((WNickList *)(nick->d))->counter == 0)
+			continue;
 		if (((WNickList *)(nick->d))->counter > highcount)
 			highcount = ((WNickList *)(nick->d))->counter;
 		if (((WNickList *)(nick->d))->counter < lowcount)

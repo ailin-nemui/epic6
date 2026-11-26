@@ -59,6 +59,7 @@ Actual bugs
   by a do_hook() need to be (volatile) -- sigh!
 * In theory, add_to_alist() can return an object that will leak if we don't
   catch it and free it.
+* I never did get around to implementing $serverctl(GET x FULLDESC) did i...
 
 THE CHANGELOG SINCE THE LAST RELEASE:
 -------------------------------------
@@ -604,3 +605,4 @@ $ Add $serverctl(GET|SET x CAP_HOLD y)
 * <<< End of LLM review suggestions
 * Fix about 4 dozen bugs found by LLM static code analysis.  Yay!
 * Fix 40 more bugs found by LLM static code analysis.
+* Fix another 56 bugs found by LLM static code analysis.

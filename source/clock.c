@@ -107,22 +107,26 @@ static void	reset_metric_clock (void)
 static	long	last_milliday;
 	double	metric_time;
 	long	current_milliday;
+	struct metric_time	now_mt;
 
-	get_metric_time(&metric_time);
+	now_mt = get_metric_time(&metric_time);
 	current_milliday = (long)metric_time;
-
 	snprintf(current_clock, sizeof current_clock, "%ld", (long)metric_time);
 
 	if (current_milliday != last_milliday)
 	{
-		int	old_server = from_server;
-		int	idle_milliday;
+		int			old_server;
+		struct metric_time	idle_mt;
+		long			idle_millidays;
 
-		idle_milliday = (int)(timespec_to_metric(&idle_time).mt_mdays);
+		old_server = from_server;
+		idle_mt = timespec_to_metric(&idle_time);
+		idle_millidays = (long)(now_mt.mt_days - idle_mt.mt_days) * 1000
+				+ (long)(now_mt.mt_mdays - idle_mt.mt_mdays);
+
 		from_server = primary_server;
 		do_hook(TIMER_LIST, "%03ld", current_milliday);
-		do_hook(IDLE_LIST, "%ld", 
-			(long)(idle_milliday - current_milliday));
+		do_hook(IDLE_LIST, "%ld",  idle_millidays);
 		from_server = old_server;
 		last_milliday = current_milliday;
 	}

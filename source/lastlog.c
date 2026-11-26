@@ -848,7 +848,7 @@ BUILT_IN_COMMAND(lastlog)
 	{
 		Filename real_outfile;
 
-		if (normalize_filename(outfile, real_outfile))
+		if (expand_twiddle(outfile, real_outfile))
 		{
 			say("LASTLOG: %s contains an invalid path", outfile);
 			goto bail;

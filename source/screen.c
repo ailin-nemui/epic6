@@ -4644,7 +4644,16 @@ void	chop_columns (char **str, size_t num)
 				 * just evaluated! */
 		}
 
-		num -= cols;
+		/*
+		 * 'num' is unsigned, so a double width char that straddles
+		 * the cut point (cols > num) must not wrap it around to SIZE_MAX.
+		 * which would chop the entire rest of the string.  Chop the whole
+		 * wide char and stop at the next printable one.
+		 */
+		if ((size_t)cols > num)
+			num = 0;
+		else
+			num -= cols;
 	}
 
 	*str = s;

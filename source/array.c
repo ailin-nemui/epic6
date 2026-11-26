@@ -709,7 +709,13 @@ BUILT_IN_FUNCTION((func), input)                                            \
 }
 FINDI(function_finditem, find_item, array->index[item], -2)
 FINDI(function_ifinditem, find_item, item, -2)
-FINDI(function_finditems, find_items, array->index[item], ~(array->index[~item]))
+/*
+ * On a miss, find_items() returns ~(insertion point), and the insertion
+ * point can be array->size (the prefix sorts after every item), which is
+ * one past the end of array->index[].  Report that as ~(array->size).
+ */
+FINDI(function_finditems, find_items, array->index[item],
+		(~item < array->size) ? ~(array->index[~item]) : ~(array->size))
 FINDI(function_ifinditems, find_items, item, item)
 #undef FINDI
 

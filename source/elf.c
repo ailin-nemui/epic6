@@ -109,7 +109,7 @@ static int	archive_fopen(struct epic_loadfile *elf, char *filename, const char *
 
     extra = fname;
 
-    if ((pos=stristr(fname, ext))!=-1) 
+    if ((pos=stristr_bytes(fname, ext))!=-1) 
     {
         /*
          * Here we make fname actually point to a real
@@ -306,7 +306,7 @@ off_t	epic_stat(const char *filename, struct stat *buf)
     sl = LOCAL_COPY(filename);
     zip = zipstr;
 
-    if (((ziploc=stristr(zipstr, ".zip"))!=-1) || ((ziploc=stristr(zipstr, ".tar"))!=-1)) {
+    if (((ziploc=stristr_bytes(zipstr, ".zip"))!=-1) || ((ziploc=stristr_bytes(zipstr, ".tar"))!=-1)) {
         zip+=ziploc;
         while (*zip!='/') {
             if (*zip==0)

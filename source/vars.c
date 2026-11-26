@@ -153,6 +153,7 @@ static int	add_biv (const char *name, int bucket, int type, void (*func) (void *
 	var->data = new_malloc(sizeof(union builtin_variable));
 	var->orig_data = new_malloc(sizeof(union builtin_variable));
 	var->pending = 0;
+	var->hooking = 0;
 
 	va_start(va, script);
 	switch (var->type) {
@@ -222,6 +223,7 @@ IrcVariable *	clone_biv (IrcVariable *old)
 	var->data = new_malloc(sizeof(union builtin_variable));
 	var->orig_data = new_malloc(sizeof(union builtin_variable));
 	var->pending = 0;
+	var->hooking = 0;
 
 	switch (old->type) {
 	    case BOOL_VAR:
@@ -900,10 +902,10 @@ BUILT_IN_COMMAND(setcmd)
 	 * STEP 1 -- We would Allow the user to overrule the /SET via /ON SET.
 	 * You can /SET a new value in the /ON SET!
 	 */
-	if (!thevar || !thevar->pending)
+	if (!thevar || (!thevar->pending && !thevar->hooking))
 	{
 		if (thevar)
-			thevar->pending++;
+			thevar->hooking++;
 
 		/*
 		 * Offer exactly what the user asked for
@@ -913,7 +915,7 @@ BUILT_IN_COMMAND(setcmd)
 		{
 			free_bucket(&b);
 			if (thevar)
-				thevar->pending--;
+				thevar->hooking--;
 			return;		/* Grabbed -- stop. */
 		}
 
@@ -928,13 +930,13 @@ BUILT_IN_COMMAND(setcmd)
 		    {
 			free_bucket(&b);
 			if (thevar)
-				thevar->pending--;
+				thevar->hooking--;
 			return;		/* Grabbed -- stop. */
 		    }
 		}
 
 		if (thevar)
-			thevar->pending--;
+			thevar->hooking--;
 	}
 
 	/*

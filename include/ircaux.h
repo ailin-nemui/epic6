@@ -115,6 +115,7 @@ struct 	epic_loadfile *	uzfopen 	(char **, const char *, int, struct stat *);
 	int	end_strcmp 		(const char *, const char *, size_t);
 
 	ssize_t	stristr 		(const char *, const char *);
+	ssize_t	stristr_bytes		(const char *, const char *);
 	ssize_t	rstristr 		(const char *, const char *);
 	size_t	streq			(const char *, const char *);
 
@@ -161,7 +162,7 @@ const 	char *	ftoa			(double);
 	long	my_atol 		(const char *);
 
 	/* - - - - Functions dealing with time - - - - */
-	const char *	my_ctime 		(time_t);
+	const char *	my_ctime 		(intmax_t);
 struct 	metric_time 	get_metric_time		(double *);
 struct 	metric_time 	timespec_to_metric	(const Timespec *);
 	Timespec 	get_time		(Timespec *);

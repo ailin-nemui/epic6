@@ -1772,7 +1772,8 @@ static void	show_all_bindings (Key *map, const char *str, size_t len)
 	self_insert = find_binding("SELF_INSERT");
 	size = len + 2;
 	newstr = alloca(size);
-	strlcpy(newstr, str, size);
+	memcpy(newstr, str, len);
+	newstr[len] = newstr[len + 1] = 0;
 
 	/* show everything in our map.  recurse down. */
 	newstr[len + 1] = '\0';
@@ -1787,7 +1788,16 @@ static void	show_all_bindings (Key *map, const char *str, size_t len)
 static void	show_key (Key *key, const char *str, int slen, int recurse) 
 {
 	List *bp;
-	char *clean = alloca(((strlen(str) + 1) * 2) + 1);
+	char *	clean;
+	size_t	cleanlen;
+
+	/*
+	 * 'str' is 'slen' bytes and may contain nuls (^@) and
+	 * bind_string_decompress() writes 2 bytes per input byte + 1.
+	 * so size this from slen, not strlen(str)
+	 */
+	cleanlen = (slen > 0) ? (size_t)slen : strlen(str);
+	clean = alloca((cleanlen + 1) * 2 + 1);
 
 	if (key == NULL) 
 	{
@@ -1801,7 +1811,7 @@ static void	show_key (Key *key, const char *str, int slen, int recurse)
 	bp = key->bound;
 	if (!bp && (!recurse || !key->map))
 		say("[*] \"%s\" is bound to NOTHING",
-		(slen ? bind_string_decompress(clean, str, slen) : str));
+			(slen ? bind_string_decompress(clean, str, slen) : str));
 	else 
 	{
 		if (bp) 
@@ -1849,7 +1859,9 @@ static void	show_all_rbindings (Key *map, const char *str, int len, List *bindin
 
 	size = len + 2;
 	newstr = alloca(size);
-	strlcpy(newstr, str, size);
+	/* str may contain internal nuls */
+	memcpy(newstr, str, len);
+	newstr[len] = newstr[len + 1] = 0;
 
 	/* this time, show only those things bound to our function, and call on
 	* ourselves to recurse instead. */
@@ -2086,7 +2098,8 @@ static void	bindctl_getmap (Key *map, const char *str, int len, char **ret)
 
 	size = len + 2;
 	newstr = alloca(size);
-	strlcpy(newstr, str, size);
+	memcpy(newstr, str, len);
+	newstr[len] = newstr[len + 1] = 0;
 	decomp = alloca(((len + 1) * 2) + 1);
 
 	/* grab all keys that are bound, put them in ret, and continue. */

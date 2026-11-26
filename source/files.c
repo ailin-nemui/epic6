@@ -145,7 +145,7 @@ int	open_file_for_write (const char *filename, const char *mode)
 
         File * fr;
 
-	if (normalize_filename(filename, expand))
+	if (expand_twiddle(filename, expand))
 		strlcpy(expand, filename, sizeof(expand));
 
 	if (!(elf = epic_fopen(expand, mode, 1)))
