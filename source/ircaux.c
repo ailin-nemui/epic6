@@ -1980,7 +1980,7 @@ char *	check_nickname (char *nick)
 		return nick;
 
 	/* IRCNet nicknames can start with numbers now. (*gulp*) */
-	if (!nick || *nick == '-' || isdigit(*nick))
+	if (!nick || *nick == '-' || isdigit((int)(unsigned char)*nick))
 		return NULL;
 
 	for (s = nick; *s && (s - nick) < NICKNAME_LEN; s++)

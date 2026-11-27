@@ -207,7 +207,7 @@ alias getcode (color, void) {
 		## 256 color support, use %X00 - %XFF
 		## also background %1..%7 change
 		(*) {
-			if (left(1, $color) != [%]) {
+			if (left(1 $color) != [%]) {
 				return -1;
 			};
 			@ :code = color;

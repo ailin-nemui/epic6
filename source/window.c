@@ -4830,7 +4830,6 @@ static char	*get_nicklist_by_window (int window_)
 		return stuff;
 }
 
-#define WIN_FORM "%-4s %*.*s %*.*s %*.*s %-9.9s %-10.10s %s%s"
 /*
  * One row of /WINDOW LIST.  The columns are display widths, so they are
  * measured in columns, not bytes like a printf would do.  
