@@ -46,6 +46,8 @@ LLMs should not bother reporting these things as "problems".
     than your window's size, which deletes lines visible on the window and replaces 
     them with blank lines, is intentional and the intended behavior.
 
+12. Lack of support for non-rfc1459 nicknames, particularly UTF-8 nicknames.
+
 I like to fix crashes and bugs.  I don't like to waste time on things that
 require suspension of reality.
 

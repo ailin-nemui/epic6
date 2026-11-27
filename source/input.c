@@ -1426,8 +1426,11 @@ BUILT_IN_KEYBINDING(refresh_inputline)
  */
 BUILT_IN_KEYBINDING(input_yank_cut_buffer)
 {
-	char	*ptr = NULL;
-	int	x;
+	char *		ptr = NULL;
+	int		x;
+	const char *	s;
+	int		code_point;
+	ptrdiff_t	offset;
 
 	if (!CUT_BUFFER)
 		return;
@@ -1439,8 +1442,16 @@ BUILT_IN_KEYBINDING(input_yank_cut_buffer)
 	ADD_TO_INPUT(ptr);
 	retokenize_input(LOGICAL_CURSOR);
 
-	/* XXX strlen(cut_buffer) is wrong */
-	for (x = input_column_count(CUT_BUFFER); x > 0; x--)
+	/*
+	 * Move past what was inserted.  THe cursor moves by local chars,
+	 * which retokenize_input() makes one per code point that takes up 
+	 * columns (zero-width ones join the char before them) -- not by
+	 * columns, which is 2 per char for wide text (CJK, emojis) 
+	 */
+	for (x = 0, s = CUT_BUFFER; (code_point = next_code_point2(s, &offset, 1)); s += offset)
+		if (codepoint_numcolumns(code_point) != 0)
+			x++;
+	for (; x > 0; x--)
 		input_move_cursor(RIGHT, 0);
 
 	redraw_input(last_input_screen, UPDATE_ALL);

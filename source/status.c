@@ -1511,8 +1511,13 @@ STATUS_FUNCTION(status_channel)
 		strlcpy(channel, chan, IRCD_BUFFER_SIZE);
 
 	num = get_int_var(CHANNEL_NAME_WIDTH_VAR);
-	if (num > 0 && (int)strlen(channel) > num)
-		channel[num] = 0;
+	if (num > 0 && quick_display_column_count(channel) > num)
+	{
+		char *	cut;
+		cut = fix_string_width(channel, -1, ' ', num, 1);
+		strlcpy(channel, cut, IRCD_BUFFER_SIZE);
+		new_free(&cut);
+	}
 
 	PRESS(channel_format, check_channel_type(channel))
 	RETURN

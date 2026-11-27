@@ -4831,6 +4831,37 @@ static char	*get_nicklist_by_window (int window_)
 }
 
 #define WIN_FORM "%-4s %*.*s %*.*s %*.*s %-9.9s %-10.10s %s%s"
+/*
+ * One row of /WINDOW LIST.  The columns are display widths, so they are
+ * measured in columns, not bytes like a printf would do.  
+ */
+static char *	window_list_column (const char *str, int width, int right_justify)
+{
+	if (quick_display_column_count(str) > width)
+		return fix_string_width(str, -1, ' ', width, 1);
+	else
+		return fix_string_width(str, right_justify ? 1 : -1, ' ', width, 0);
+}
+
+static void	say_window_list_row (const char *ref, const char *nick, int len, const char *name, int cnw, const char *chan, const char *query, const char *server, const char *level, const char *hidden)
+{
+	char *n, *w, *c, *q, *sv;
+
+	n = window_list_column(nick, 12, 1);
+	w = window_list_column(name, len, 1);
+	c = window_list_column(chan, cnw, 1);
+	q = window_list_column(query, 9, 0);
+	sv = window_list_column(server, 10, 0);
+
+	say("%-4s %s %s %s %s %s %s%s", ref, n, w, c, q, sv, level, hidden);
+
+	new_free(&n);
+	new_free(&w);
+	new_free(&c);
+	new_free(&q);
+	new_free(&sv);
+}
+
 static void 	list_a_window (int window_, int len)
 {
 	Window *window;
@@ -4846,10 +4877,12 @@ static void 	list_a_window (int window_, int len)
 		if (cnw == 0)
 			cnw = 12;	/* Whatever */
 
-		say(WIN_FORM,           ltoa(window->user_refnum),
-			      12, 12,   get_server_nickname(window->server),
-			      len, len, window->name ? window->name : "<None>",
-			      cnw, cnw, chan ? chan : "<None>",
+		say_window_list_row(	ltoa(window->user_refnum),
+					get_server_nickname(window->server),
+					len,
+					window->name ? window->name : "<None>",
+					cnw,
+					chan ? chan : "<None>",
 					q ? q : "<None>",
 					get_server_itsname(window->server),
 					mask_to_str(&window->window_mask),
@@ -6487,18 +6520,18 @@ WINDOWCMD(lister)
 		window_ = get_window_by_desc(arg_refnum);
 		if (!(tmp = get_window_by_refnum_direct(window_)))
 			continue;
-		if (tmp->name && (strlen(tmp->name) > (size_t)len))
-			len = strlen(tmp->name);
+		if (tmp->name && (quick_display_column_count(tmp->name) > len))
+			len = quick_display_column_count(tmp->name);
 
 		arg_refnum_count++;
 	}
 
 	if (arg_refnum_count > 1)
 	{
-		say(WIN_FORM,      	"Ref",
-			      12, 12,	"Nick",	
-			      len, len, "Name",
-			      cnw, cnw, "Channel",
+		say_window_list_row(	"Ref",
+			      		"Nick",	
+			      	len,	"Name",
+			      	cnw,	"Channel",
 					"Query",
 					"Server",
 					"Level",
@@ -6543,14 +6576,14 @@ WINDOWCMD(list)
 		Window	*tmp;
 		if (!(tmp = get_window_by_refnum_direct(window_)))
 			continue;
-		if (tmp->name && (strlen(tmp->name) > (size_t)len))
-			len = strlen(tmp->name);
+		if (tmp->name && (quick_display_column_count(tmp->name) > len))
+			len = quick_display_column_count(tmp->name);
 	}
 
-	say(WIN_FORM,      	"Ref",
-		      12, 12,	"Nick",	
-		      len, len, "Name",
-		      cnw, cnw, "Channel",
+	say_window_list_row(	"Ref",
+		      		"Nick",	
+		      len, 	"Name",
+		      cnw, 	"Channel",
 				"Query",
 				"Server",
 				"Level",
@@ -8365,8 +8398,8 @@ WINDOWCMD(stack)
 		const char *	n;
 
 		n = get_window_name(tmp->refnum);
-		if (n && strlen(n) > len)
-			len = strlen(n);
+		if (n && quick_display_column_count(n) > (int)len)
+			len = quick_display_column_count(n);
 	}
 
 	say("Window stack:");

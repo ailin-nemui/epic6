@@ -220,7 +220,7 @@ on #-cap -100 "% ACK sasl" {
 		@ sasl_auth[$servernum()][scram_verified] = 0;
 		quote AUTHENTICATE $sasl_rules[$rule][type];
 	} else {
-		xecho -b The server supports '$sasl_auth[$servernum()][supported]', but i wanted '$sasl_rules[$rule][type]'.
+		xecho -b The server supports '$sasl_auth[$servernum()][supported]', but i wanted '$sasl_rules[$rule][type]'.;
 		sasl_auth.failed;
 	};
 };

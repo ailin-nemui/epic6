@@ -73,9 +73,13 @@ ALIAS ZAP (ARGS) {
 
 			MODE $CHAN +b *!$3@$4;
 			//KICK $CHAN $0 $REASON;
-			TIMER $TIME MODE $CHAN -b *!$3@$4;
+			TIMER $TIME ZAP.UNBAN $ENCODE($CHAN) $ENCODE(*!$3@$4);
 		};
 	};
+};
+
+ALIAS ZAP.UNBAN (CHAN, MASK, VOID) {
+	MODE $DECODE($CHAN) -b $DECODE($MASK);
 };
 
 # CLEARBANS [channel]

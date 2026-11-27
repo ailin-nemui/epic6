@@ -19,7 +19,7 @@ alias utime_add
 	local sec,usec;
 	@ sec = [$0] + [$2];
 	@ usec = [$1] + [$3];
-	if (usec > 1000000)
+	if (usec >= 1000000)
 	{
 		@ usec -= 1000000, sec++;
 	};

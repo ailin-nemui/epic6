@@ -10,7 +10,7 @@ if (word(2 $loadinfo()) != [pf]) { load -pf $word(1 $loadinfo()); return; };
 # Caveat: The sticky behavior of META4 isn't supported; META4 will behave
 # like any other meta level.
 
-package meta-compat
+package meta-compat;
 
 alias bind (binding, boundto) {
 	# we're resetting everything to the defaults - clear our list of

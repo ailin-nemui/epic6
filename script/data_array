@@ -136,8 +136,8 @@ alias.x array.igrep (arrays default *, mask default *) {
 		fe ($igetmatches($array $mask)) item {
 			@ :content = igetitem($array $item);
 			xecho -nobanner -- $content;
-		}
-	}
+		};
+	};
 	echo $chr(2)$#getarrays($arrays)$chr(2) arrays listed;
 };
 alias.x array.coigrep (array, mk, args) {

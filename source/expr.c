@@ -541,7 +541,7 @@ static	char	*alias_special_char (char **buffer, char *ptr, const char *args, cha
 			else if (c == '#')
 			    val = malloc_strdup(ltoa(count_words(sub_buffer, DWORD_EXTRACTW, "\"")));
 			else
-			    val = malloc_strdup(ltoa(strlen(sub_buffer)));
+			    val = malloc_strdup(ltoa(quick_code_point_count(sub_buffer)));
 
 			TruncateAndEscape(buffer, val, length, quote_em);
 			new_free(&val);

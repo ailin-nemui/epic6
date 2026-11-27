@@ -58,7 +58,7 @@ alias setup_ssl_root_cert_file
 			return;
 		};
 	};
-	xecho -b I couldn't find a root certificate file.  You'll have to /SET SSL_ROOT_CERT_FILE manually.;
+	xecho -b I couldn't find a root certificate file.  You'll have to /SET SSL_ROOT_CERTS_LOCATION manually.;
 };
 
 setup_ssl_root_cert_file

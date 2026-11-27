@@ -27,15 +27,10 @@ bind ^p parse_command window prev;
 
 set -continued_line;
 set -status_user;
-set allow_c1_chars on;
 set beep off;
 set clock_24hour on;
-set dcc_store_path $HOME;
 set dispatch_unknown_commands on;
-set do_notify_immediately off;
 set floating_point_math on;
-set high_bit_escape 0;
-set hold_interval 1;
 set indent on;
 set input_prompt $$T> ;
 set lastlog 65536;
@@ -65,7 +60,7 @@ on #-msg 100 * {
 		@ :cur_net = serverctl(GET $winserv($winnum()) 005 NETWORK);
 		if (msg_net != cur_net) {
 			xecho -v -b Private message from $0 at $serverctl(GET $servernum() 005 NETWORK): $1-;
-		}
+		};
 		if (winnam(MsgWin)) {
 			xecho -w MsgWin \($serverctl(GET $servernum() 005 NETWORK)\) *$0* $1-;
 		}
@@ -81,7 +76,7 @@ on #-notice 100 * {
 		@ :cur_net = serverctl(GET $winserv($winnum()) 005 NETWORK);
 		if (msg_net != cur_net) {
 			xecho -v -b Notice from $0 at $serverctl(GET $servernum() 005 NETWORK): $1-;
-		}
+		};
 		if (winnam(MsgWin)) {
 			xecho -w MsgWin \($serverctl(GET $servernum() 005 NETWORK)\) -$0\- $1-;
 		}
@@ -203,7 +198,7 @@ alias uptime xecho -b Client [$$J rev.: $$info(i)] uptime: $$tdiff(${time() - F}
 
 on -send_ctcp "PRIVMSG *" {
 	xecho -b Requesting a CTCP $2 from $1${*3 ? [: $3-] : []};
-}
+};
 
 on ^317 '*' {
 	xecho -b $1 has been idle $tdiff($2);

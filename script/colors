@@ -146,7 +146,7 @@ alias msgwin (type default "1", size default "12", void) {
 			^window MsgWin status_format "15,02 ***%F %> 10[15Messages10]15 ";
 		} else {
 			^window MsgWin status_format " ***%F %> [Messages] ";
-		}
+		};
 
 		^window 50 level msgs,notices,ctcps,invites;
 		^window 50 notify_level ctcps,invites;
@@ -158,11 +158,11 @@ alias msgwin (type default "1", size default "12", void) {
 alias mw msgwin $$*;
 
 on #-msg 500 * {
-	if (winnum(msgwin)) {
+	if (winnum(msgwin) > 0) {
 		@ :net = tolower($serverctl(get $servernum() 005 NETWORK));
 
 		if (colors == [on]) {
-			xecho -w MsgWin 10[15$net10] $cparse("%K-%P$$0%K\\\(%p$$userhost()1%K\\\)-%n $$1-" $*);
+			xecho -w MsgWin 10[15$net10] $cparse("%K-%P$$0%K\\\(%p$$userhost()%K\\\)-%n $$1-" $*);
 		} else {
 			xecho -w MsgWin [$net] *$0\* $1-;
 		};
@@ -171,11 +171,11 @@ on #-msg 500 * {
 	};
 };
 on #-notice 500 * {
-	if (winnum(msgwin)) {
+	if (winnum(msgwin) > 0) {
 		@ :net = tolower($serverctl(get $servernum() 005 NETWORK));
 
 		if (colors == [on]) {
-			xecho -w MsgWin 10[15$net10] $cparse("%k-%p$$0%k\\\(%p$$userhost()1%k\\\)-%n $$1-" $*);
+			xecho -w MsgWin 10[15$net10] $cparse("%k-%p$$0%k\\\(%p$$userhost()%k\\\)-%n $$1-" $*);
 		} else {
 			xecho -w MsgWin [$net] -$0\- $1-;
 		};
@@ -206,10 +206,11 @@ alias getcode (color, void) {
 
 		## 256 color support, use %X00 - %XFF
 		## also background %1..%7 change
-		(%*) { @ :code = color; }
-
 		(*) {
-			return -1;
+			if (left(1, $color) != [%]) {
+				return -1;
+			};
+			@ :code = color;
 		}
 	};
 
@@ -342,7 +343,7 @@ on ^public * {
 			};
 		};
 
-		if (winnum(MsgWin) && hl) {
+		if (winnum(MsgWin) > 0 && hl) {
 			@ :net = tolower($serverctl(get $servernum() 005 NETWORK));
 
 			if (colors == [on]) {
@@ -374,12 +375,13 @@ on ^public * {
 on ^public_other * {
 	@ :net = tolower($serverctl(get $servernum() 005 NETWORK));
 	@ :net_enc = encode($net);
+	@ :nick_enc = encode($tolower($0));
 	@ :hl = 0;
 
-	if (@nickcolors[$net_enc][$0]) {
-		@ :color = nickcolors[$net_enc][$0];
-	} else if (@nickcolors[$encode(*)][$0]) {
-		@ :color = nickcolors[$encode(*)][$0];
+	if (@nickcolors[$net_enc][$nick_enc]) {
+		@ :color = nickcolors[$net_enc][$nick_enc];
+	} else if (@nickcolors[$encode(*)][$nick_enc]) {
+		@ :color = nickcolors[$encode(*)][$nick_enc];
 	};
 
 	foreach hilighting.$encode(*) pp {
@@ -429,7 +431,7 @@ on ^public_other * {
 			};
 		};
 
-		if (winnum(MsgWin) && hl) {
+		if (winnum(MsgWin) > 0 && hl) {
 			if (colors == [on]) {
 				xecho -w MsgWin 10[15$net10] $cparse("%B<%C$$chanflag($0 $1)%n$color$$0%K:%n$$1%B>%n $$2-" $*);
 			} else {
@@ -571,7 +573,7 @@ alias theme.default.install (void) {
 		xecho -b $cparse("%WEPIC6%n: Join to $$0 was synched in $$trunc(2 $1)%n secs!!" $*);
 	};
 	on ^kick * {
-		xecho -b $cparse("$$0 was kicked off $$2 by %c$$1%n %K\\\(%n$3-%K\\\)%n" $*);
+		xecho -b $cparse("$$0 was kicked off $$2 by %c$$1%n %K\\\(%n$$3-%K\\\)%n" $*);
 	};
 	on ^kick '$$servernick() *' {
 		xecho -b $cparse("%K>%n>%W> %WYou%n have been kicked off $$2 by %c$$1 %K\\\(%n$$3-%K\\\)%n" $*);
@@ -597,7 +599,7 @@ alias theme.default.install (void) {
 		echo $cparse("%K[%P$$0%K\\\(%p$$userhost()%K\\\)]%n $$1-" $*);
 	};
 	on ^notice * {
-		echo $cparse("%K-%P$$0%K\\\(%p$$userhost()1%K\\\)-%n $$1-" $*);
+		echo $cparse("%K-%P$$0%K\\\(%p$$userhost()%K\\\)-%n $$1-" $*);
 	};
 	on ^server_notice * {
 		echo $cparse("%G[$$0]%n $$1-" $*);
@@ -677,13 +679,13 @@ alias theme.default.install (void) {
 	on ^311 * {
 		@ whois = 1;
 		echo $cparse("%G┌─────---%g─%G--%g──%G-%g──────---%K─%g--%K──%g-%K─────────--- --  -");
-		echo $cparse("%G| %W$$1 %K\\\(%n$2@$3%K\\\)" $*);
+		echo $cparse("%G| %W$$1 %K\\\(%n$$2@$$3%K\\\)" $*);
 		echo $cparse("%G│ %Wi%nrcname  : $$5-" $*);
 	};
 
 	on ^314 * {
 		echo $cparse("%G┌─────---%g─%G--%g──%G-%g──────---%K─%g--%K──%g-%K─────────--- --  -");
-		echo $cparse("%G| %W$$1 %K\\\(%n$2@$3%K\\\)" $*);
+		echo $cparse("%G| %W$$1 %K\\\(%n$$2@$$3%K\\\)" $*);
 		echo $cparse("%G│ %Wi%nrcname  : $$5-" $*);
 	};
 
@@ -737,7 +739,7 @@ alias theme.default.install (void) {
 	};
 
 	on ^313 * {
-		echo $cparse("%K| %Wo%nperator : $1  (is %WNOT%n an IRC warrior)" $*);
+		echo $cparse("%K| %Wo%nperator : $$1  (is %WNOT%n an IRC warrior)" $*);
 	};
 
 	on ^301 * {
@@ -806,14 +808,14 @@ alias theme.default.install (void) {
 			};
 		} else {
 			fe ($getsets(*)) ss {
-				xecho -s $cparse(%g$pad(-31 . $toupper($ss)) %w$getset($ss));
+				xecho -s $cparse(%g$pad(-31 . $toupper($ss)) %w%N)$getset($ss);
 			};
 		};
 	};
 
 	on ^set 'set-error % is ambiguous' {
 		fe ($getsets($1*)) ss {
-			echo $cparse(%g$pad(-31 . $toupper($ss)) %w$getset($ss));
+			echo $cparse(%g$pad(-31 . $toupper($ss)) %w%N)$getset($ss);
 		};
 	};
 

@@ -28,7 +28,7 @@ addset paste bool {
 set paste off;
 
 addset paste_strip bool;
-set paste_strip 0;
+set paste_strip off;
 
 addset paste_delay int;
 set paste_delay 30;

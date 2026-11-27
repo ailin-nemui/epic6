@@ -1329,7 +1329,7 @@ static void	reduce (expr_info *cx, int what)
 		case STRLEN:
 			s = pop_expanded(cx);
 			CHECK_NOEVAL
-			i = strlen(s);
+			i = quick_code_point_count(s);
 			debug(DEBUG_NEW_MATH_DEBUG, "O: @(%s) -> " INTMAX_FORMAT, s, i);
 			push_integer(cx, i);
 			break;

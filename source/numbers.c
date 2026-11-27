@@ -1104,11 +1104,10 @@ DISPLAY:
 
 	case 322:		/* #define RPL_LIST             322 */
 	{
-		static	char		format[35];
-		static	int		last_width = -1;
-			const char 	*channel, 
-					*user_cnt, 
-					*line;
+		const char 	*channel, 
+				*user_cnt, 
+				*line;
+		int		width;
 
 		PasteArgs(args, 2);
 		if (!(channel = args[0]))
@@ -1118,22 +1117,22 @@ DISPLAY:
 		if (!(line = args[2]))
 			{ rfc1459_odd(from, comm, args); goto END; }
 
-		/* Figure out how to display this to the user. */
-		if (last_width != get_int_var(CHANNEL_NAME_WIDTH_VAR))
+		/*
+		 * Figure out how to display this to the user.
+		 * CHANNEL_NAME_WIDTH is the number of columns, so we
+		 * can't just use strlen() or sprintf() to fix it up.
+		 */
+		channel = (*channel == '*') ? "Prv" : check_channel_type(channel);
+		if ((width = get_int_var(CHANNEL_NAME_WIDTH_VAR)) > 0)
 		{
-			if ((last_width = get_int_var(CHANNEL_NAME_WIDTH_VAR)))
-				snprintf(format, 35, "%%-%u.%us %%-5s  %%s",
-				(unsigned) last_width,
-				(unsigned) last_width);
-			else
-				strlcpy(format, "%s\t%-5s  %s", 35);
-		}
+			char *	shown;
 
-		if (*channel == '*')
-			say(format, "Prv", user_cnt, line);
+			shown = fix_string_width(channel, -1, ' ', width, 1);
+			say("%s %-5s  %s", shown, user_cnt, line);
+			new_free(&shown);
+		}
 		else
-			say(format, check_channel_type(channel),
-				user_cnt, line);
+			say("%s\t%-5s  %s", channel, user_cnt, line);
 
 		break;
 	}
@@ -1287,11 +1286,9 @@ DISPLAY:
 
 	case 353:		/* #define RPL_NAMREPLY         353 */
 	{
-		static	int		last_width;
-			char *		format;
-			const char	*type, 
-					*channel, 
-					*line;
+		const char	*type, 
+				*channel, 
+				*line;
 
 		PasteArgs(args, 2);
 		if (!(type = args[0]))
@@ -1319,37 +1316,45 @@ DISPLAY:
 			break;
 
 		/* This all is for when the user has not just joined channel */
-#define FORMAT_SIZE	41
-		format = alloca(FORMAT_SIZE);
-		if (last_width != get_int_var(CHANNEL_NAME_WIDTH_VAR))
-		{
-			if ((last_width = get_int_var(CHANNEL_NAME_WIDTH_VAR)))
-				snprintf(format, 40, "%%s: %%-%u.%us %%s",
-					(unsigned char) last_width,
-					(unsigned char) last_width);
-			else
-				strlcpy(format, "%s: %s\t%s", FORMAT_SIZE);
-		}
-		else
-			strlcpy(format, "%s: %s\t%s", FORMAT_SIZE);
-
 		pop_context(l);
 		l = set_context(from_server, -1, from, channel, LEVEL_OTHER);
-		if (*type == '=') 
+
 		{
-		    if (last_width && ((int)strlen(channel) > last_width))
-		    {
-			char *channel_copy = LOCAL_COPY(channel);
-			channel_copy[last_width-1] = '>';
-			channel_copy[last_width] = 0;
-			channel = channel_copy;
-		    }
-		    put_it(format, "Pub", check_channel_type(channel), line);
+			int		width;
+			const char *	kind;
+			char *		shown;
+
+			if (*type == '=')
+				kind = "Pub";
+			else if (*type == '*')
+				kind = "Prv";
+			else if (*type == '@')
+				kind = "Sec";
+			else
+				break;
+
+			channel = check_channel_type(channel);
+			width = get_int_var(CHANNEL_NAME_WIDTH_VAR);
+			if (width > 0)
+			{
+				if (*type == '=' && quick_display_column_count(channel) > width)
+				{
+					char *cut;
+
+					cut = fix_string_width(channel, -1, ' ', width - 1, 1);
+					shown = malloc_sprintf(NULL, "%s>", cut);
+					new_free(&cut);
+				}
+				else
+					shown = fix_string_width(channel, -1, ' ', width, 1);
+
+				put_it("%s: %s %s", kind, shown, line);
+				new_free(&shown);
+			}
+			else
+				put_it("%s: %s\t%s", kind, channel, line);
+
 		}
-		else if (*type == '*') 
-		    put_it(format, "Prv", check_channel_type(channel), line);
-		else if (*type == '@')
-		    put_it(format, "Sec", check_channel_type(channel), line);
 
 		break;
 	}

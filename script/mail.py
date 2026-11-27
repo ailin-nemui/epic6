@@ -74,7 +74,7 @@ class MBOX_factory(MAIL_subfactory):
         r = []
         if self.valid == True:
             m = mailbox.mbox(self.mbox)
-            r = [hashlib.sha256(d["From"].encode("ISO-8859-1")).hexdigest() for d in m]
+	    r = [hashlib.sha256(str(d.get("Message-ID") or d.get_from()).encode("utf-8", "surrogateescape")).hexdigest() for d in m]
         return r
 
 class MAILDIR_factory(MAIL_subfactory):
@@ -211,7 +211,7 @@ def set_mail(args):
 
 ########
 epic.eval("^addset mail bool {set_mail $*}")
-epic.eval("^addset mail_interval int {set mail off;set mail on}")
+epic.eval("^addset mail_interval int {if (getset(mail) == [ON] {set mail off;set mail on}}")
 epic.eval("^addset mail_status_format str")
 epic.eval("^set mail_status_format (Mail: {cur})")
 epic.eval("^set mail_interval 60")

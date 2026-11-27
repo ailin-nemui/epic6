@@ -190,7 +190,7 @@ alias screen.winmove (from,to, ...)
 	};
 	if (windowctl(get $to refnum) != [])
 	{
-		xecho -say -banner Window already exists: $from;
+		xecho -say -banner Window already exists: $to;
 		return -1;
 	};
 	if (chanwin($from) != [])
@@ -202,7 +202,7 @@ alias screen.winmove (from,to, ...)
 			^window new hide;
 			^window $tmp kill;
 			@ tmp = word(1 $winrefs());
-		}
+		};
 		^window $tmp server $windowctl(GET $from SERVER);
 		while (chanwin($from) != [])
 		{

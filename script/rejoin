@@ -75,7 +75,7 @@ alias rejoin.rejoin
 	@ :list = remw(-1 $uniq($list));
 	if (!@list)
 	{
-		xecho -b No rejoins specified
+		xecho -b No rejoins specified;
 		return;
 	};
 	fe list win

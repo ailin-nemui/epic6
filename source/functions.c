@@ -4179,6 +4179,10 @@ BUILT_IN_FUNCTION(function_chrq, word)
  * of the input string is converted to a cardinal number in base 10 (0-255)
  * and the return value is a word list of such cardinal numbers.
  *
+ * This returns byte-by-byte and so it is appropriate if you are working with
+ * binary data.  If you are using ordinary text data, I recommend $unicode().
+ * Both $ascii() and $unicode() can be reassembled with $chr().
+ *
  * Example:
  * $ascii(hi!) returns "104 105 33"
  */
@@ -4201,6 +4205,9 @@ BUILT_IN_FUNCTION(function_ascii, word)
  * point description ("U+xxxx") which you could pass back to $chr(),
  * and the return value is a word list of such descriptions.
  * Invalid code points are discarded.
+ *
+ * If you need byte-by-byte handling (because the string is not a unicode
+ * text string), use $ascii().
  *
  * Example:
  * $unicode(hi!) returns "U+0068 U+0069 U+0021"

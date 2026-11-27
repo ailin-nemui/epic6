@@ -56,7 +56,7 @@ alias less_file (file, count, winnum default 0, void)
 			if ([$0] != [q]) {
 				less_file $less.fd $less.nl $less.w;
 			} else {
-				@ close($file);
+				@ close($less.fd);
 			};
 		};
 	} else {

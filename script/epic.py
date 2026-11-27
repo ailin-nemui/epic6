@@ -422,7 +422,7 @@ def assign(assign_key, assign_value, *, quiet=True):
     """
     quiet = '^' if quiet else ''
 
-    return command('%sASSIGN %s %s' % (quiet, set_key, set_value))
+    return command('%sASSIGN %s %s' % (quiet, assign_key, assign_value))
 
 
 def xecho(message, all=False, all_server=False, banner=True, current=False,
@@ -498,16 +498,16 @@ def xecho(message, all=False, all_server=False, banner=True, current=False,
         xecho_args.append('-e %d' % e)
     if f:
         xecho_args.append('-f')
-    if isinstance(level, int):
-        xecho_args.append('-level %d' % level)
+    if level:
+        xecho_args.append('-level %s' % level)
     if nolog:
         xecho_args.append('-nolog')
     if raw:
         xecho_args.append('-raw')
     if say:
         xecho_args.append('-say')
-    if isinstance(target, int):
-        xecho_args.append('-target %d' % target)
+    if target:
+        xecho_args.append('-target %s' % target)
     if visible:
         xecho_args.append('-visible')
     if isinstance(window, int):
@@ -535,8 +535,7 @@ def alias(name):
         module = f.__module__
         function = f.__name__
         eval("^alias %s {pydirect %s.%s $*}" % (name, module, function))
-        expression("symbolctl(SET %s 0 ALIAS PACKAGE %s.py)" % (function,
-            module))
+        expression("symbolctl(SET %s 0 ALIAS PACKAGE %s.py)" % (name, module))
         return f
 
     return decorator

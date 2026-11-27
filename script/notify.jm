@@ -260,7 +260,7 @@ alias notify (nicklist) {
 			};
 		} else {
 			if ((:word = findw(serv $nicklist)) > -1) {
-				@:refnum = word(${word + 1} $nicklist);
+				@:lserver = word(${word + 1} $nicklist);
 				@:list = word(${word - 1} $nicklist) == [] ? word(${word + 2} $nicklist) : word(${word - 1} $nicklist);
 
 			} elsif (#nicklist == 1) {
@@ -670,7 +670,7 @@ on ^notify_signon "*" {
 	};
 };
 
-on ^set "DO_NOTIFY_IMMEDIATELY" {
+on ^set "DO_NOTIFY_IMMEDIATELY *" {
 	if ([$1] == []) {
 		xecho -b Current value of DO_NOTIFY_IMMEDIATELY is $do_notify_immediately;
 	} elsif ([$1] == [off]) {

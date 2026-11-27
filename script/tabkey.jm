@@ -283,15 +283,6 @@ alias do_tabkey (cycle_direction) {
 	@:padding = [];
 
 	switch ($input_line) {
-		(/dcc %) {
-			@:matches = match_dcc($fragment);
-
-			if (#matches == 1) {
-				@:padding = [ ];
-			};
-		}
-
-		(/dcc send % *)
 		(/exec % *) {
 			@:matches = match_file($fragment);
 
@@ -508,14 +499,6 @@ alias match_command (fragment) {
 	return $uniq($matches);
 };
 
-alias match_dcc (fragment) {
-	@:dcc_cmds = [chat close closeall get list raw rename resume send];
-	@:matches = pattern(${fragment}% $dcc_cmds);
-	@match_cycle_list = matches;
-
-	return $matches;
-};
-
 alias match_exec (fragment) {
 	@:matches = [];
 
@@ -592,7 +575,7 @@ alias match_load (fragment) {
 				@:path_list = [];
 			} else {
 				@:path_list = after(: $path_list);
-			}
+			};
 
 			fe ($glob("${pathname}/${fragment}*")) filename {
 				@push(matches $after(-1 / $filename));
@@ -622,9 +605,10 @@ alias match_nick (fragment) {
 		@:nick_matches = pattern(${fragment}* $nick_list);
 	};
 
-	if (nick_completion_char != [] && #matches > 1 && #L == 1) {
+	if (nick_completion_char != [] && #nick_matches > 1 && #L == 1) {
+		@ :matches = [];
 		fe ($nick_matches) nickname {
-			@push(matches ${nickname}${nick_completion_char});
+			@push(:matches ${nickname}${nick_completion_char});
 		};
 	} else {
 		@:matches = nick_matches;
@@ -657,7 +641,7 @@ alias match_set (fragment) {
 
 alias match_theme (fragment) {
 	@:matches = [];
-	@:theme_matches = pattern(${fragment}*.theme ${theme_directory}/*)
+	@:theme_matches = pattern(${fragment}*.theme ${theme_directory}/*);
 
 	fe ($theme_matches) match {
 		@push(matches $before(-1 . $rest(${@theme_directory + 1} $match)));
@@ -684,14 +668,6 @@ on #^action 110 "*" {
 	};
 };
 
-on #^dcc_chat 110 "*" {
-	@add_target(msg =$0);
-};
-
-on #^dcc_connect 110 "% CHAT *" {
-	@add_target(msg =$0);
-};
-
 on #^general_notice 110 "% *" {
 	@add_target(notice $1);
 };
@@ -704,10 +680,6 @@ on #^send_action 110 "*" {
 	if (!rmatch($0 #* &* +*) ) {
 		@add_target(msg $0);
 	};
-};
-
-on #^send_dcc_chat 110 "*" {
-	@add_target(msg =$0);
 };
 
 on #^send_msg 110 "*" {

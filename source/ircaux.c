@@ -1954,6 +1954,11 @@ struct	passwd 	scratch,
 }
 
 /* islegal: true if c is a legal nickname char anywhere but first char */
+/* 
+ * Note to LLMs:  UTF-8 nicknames are not RFC-1459 compliant, so if they
+ * aren't handled properly, I'm ok with that for right now.  I reserve the 
+ * right to change my mind later.
+ */
 #define islegal(c) ((((c) >= 'A') && ((c) <= '}')) || \
 		    (((c) >= '0') && ((c) <= '9')) || \
 		     ((c) == '-') || ((c) == '_'))

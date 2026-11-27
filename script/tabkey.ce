@@ -348,31 +348,6 @@ alias tabkey.cmd.channel (...)
 	@ function_return = tabkey.nofallback($tabkey.method.chan($*));
 };
 
-alias tabkey.cmd.dcc (args)
-{
-	bless;
-	if (curword == 1) {
-		@ function_return = tabkey.normalize($tabkey.nofallback($pattern($args* CHAT CLOSE CLOSEALL GET LIST RAW RENAME RESUME SEND)));
-	};
-};
-
-alias tabkey.cmd.dcc.resume (...)
-{
-	tabkey.cmd.dcc.send $*;
-};
-
-alias tabkey.cmd.dcc.send (...)
-{
-	bless;
-	switch ($curword)
-	{
-		(0) {echo This should never happen.;call;local}
-		(1) {echo This should never happen.;call;local}
-		(2) {@ function_return = tabkey.nofallback($tabkey.method.nick($*))}
-		(*) {@ function_return = tabkey.nofallback($tabkey.method.file($*))}
-	};
-};
-
 alias tabkey.cmd.do (void)
 {
 	tabkey.recurse 1;
@@ -738,7 +713,11 @@ alias tabkey.method.variable (type, void)
 	}
 	else if (curword == 2 && word == [] && (left(1 $word(${curword - 1} $L)) != [-]))
 	{
-		eval xtype -l \$$word(${curword - 1} $L);
+		if (type == [ALIAS]) {
+			xtype -l $aliasctl(alias get $word(${curword - 1} $L));
+		} else {
+			eval xtype -l \$$word(${curword - 1} $L);
+		};
 	};
 
 	@ function_return = tabkey.normalize($retval);
@@ -758,31 +737,4 @@ on #^send_msg 420 "*" {
 	tabkey.msg_handler $servernum() $0;
 };
 
-on #^dcc_chat 420 "*" {
-	if (TABKEY_MSGHIST_SENT_ONLY == [OFF]) {
-		for serv in (-1 $myservers(0)) {
-			tabkey.msg_handler $serv =$0;
-		};
-	};
-};
-
-on #^send_dcc_chat 420 "*" {
-	for serv in (-1 $myservers(0)) {
-		tabkey.msg_handler $serv =$0;
-	};
-};
-
-on #^dcc_request 420 "% CHAT *" {
-	if (TABKEY_MSGHIST_SENT_ONLY == [OFF]) {
-		for serv in (-1 $myservers(0)) {
-			tabkey.msg_handler $serv =$0;
-		};
-	};
-};
-
-on #^send_ctcp 420 "PRIVMSG % DCC CHAT *" {
-	for serv in (-1 $myservers(0)) {
-		tabkey.msg_handler $serv =$1;
-	};
-};
 

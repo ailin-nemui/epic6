@@ -61,6 +61,7 @@ alias mbox (cmd, args) {
 		return;
 	    };
 
+	    @mail.times = notw($findw($folder $mail.folders) $mail.times);
 	    @mail.folders = remw($folder $mail.folders);
 	    echo [mail] no longer monitoring $folder for new mail;
 	}
@@ -81,7 +82,7 @@ alias mbox (cmd, args) {
 		@:fd = open($xx R);
 		if (fd > -1) {
 		    while (!eof($fd)) {
-			if (word(1 $read($fd)) == [From]) {
+			if (word(0 $read($fd)) == [From]) {
 			    @:mcnt++;
 			};
 		    };

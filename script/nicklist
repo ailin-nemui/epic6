@@ -127,14 +127,14 @@ alias generate_nicklist_toplines_for_window (winref, ...) {
 };
 
 
-on #^353 169 * {defer generate_nicklist_toplines_for_channel $2 $serverctl(FROM_SERVER)};
-on #^join 169 * {defer generate_nicklist_toplines_for_channel $1 $serverctl(FROM_SERVER)};
-on #^kick 169 * {defer generate_nicklist_toplines_for_channel $2 $serverctl(FROM_SERVER)};
-on #^part 169 * {defer generate_nicklist_toplines_for_channel $1 $serverctl(FROM_SERVER)};
-on #^channel_signoff 169 * {defer generate_nicklist_toplines_for_channel $0 $serverctl(FROM_SERVER)};
-on #^channel_nick 169 * {defer generate_nicklist_toplines_for_channel $0 $serverctl(FROM_SERVER)};
-on #^window_rebuilt 169 * {defer generate_nicklist_toplines_for_window $0};
-on #^mode 169 * {defer generate_nicklist_toplines_for_channel $1 $serverctl(FROM_SERVER)};
-on #^switch_channels 169 * {defer generate_nicklist_toplines_for_channel $0 $serverctl(FROM_SERVER)};
+on #^353 169 * {defer {generate_nicklist_toplines_for_channel $2 $serverctl(FROM_SERVER)}};
+on #^join 169 * {defer {generate_nicklist_toplines_for_channel $1 $serverctl(FROM_SERVER)}};
+on #^kick 169 * {defer {generate_nicklist_toplines_for_channel $2 $serverctl(FROM_SERVER)}};
+on #^part 169 * {defer {generate_nicklist_toplines_for_channel $1 $serverctl(FROM_SERVER)}};
+on #^channel_signoff 169 * {defer {generate_nicklist_toplines_for_channel $0 $serverctl(FROM_SERVER)}};
+on #^channel_nick 169 * {defer {generate_nicklist_toplines_for_channel $0 $serverctl(FROM_SERVER)}};
+on #^window_rebuilt 169 * {defer {generate_nicklist_toplines_for_window $0}};
+on #^mode 169 * {defer {generate_nicklist_toplines_for_channel $1 $serverctl(FROM_SERVER)}};
+on #^switch_channels 169 * {defer {generate_nicklist_toplines_for_channel $0 $serverctl(FROM_SERVER)}};
 
 #hop'2k26

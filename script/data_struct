@@ -48,8 +48,8 @@ alias.ttt assign.check {
 	fe ($list) foo {
 		if (uniq($last $foo)!=sort($last $foo)) {
 			echo assign consistancy failure: $last >= $foo;
-			@ last = foo;
 		};
+		@ last = foo;
 	};
 	@ aliasctl(maxret $omr);
 	echo Checked $#list assigns matching $*;
@@ -296,12 +296,11 @@ alias struct.savefn {
 #
 alias struct.savefd {
 	@:fd=[$0];
+	@:hit=0;
 	fe ($1-) foo {
 		if (strlen($($foo))) {
 			@ write($fd assign $foo $sar(g/\{/\\\{/$sar(g/\}/\\\}/$aliasctl(assign get $foo))));
-			@ :hit = 1;
-		} else {
-			@ :hit = 0;
+			@hit++;
 		};
 		foreach $foo bar {
 			@ hit += struct.savefd($fd ${foo}.${bar});

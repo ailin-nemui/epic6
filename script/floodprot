@@ -59,7 +59,7 @@ alias qflush {
     if (numitems(queue-$sv)) {
       xecho -b Flushed queue for server $sv;
       @ delarray(queue-$sv);
-      ^assign -floodprot[$0];
+      ^assign -floodprot[$sv;
     };
   };
   ^assign -sv;

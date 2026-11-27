@@ -538,10 +538,35 @@ void 	whobase (int refnum, char *args, void (*line) (int, const char *, const ch
 	}
 }
 
+/*
+ * Show one /WHO line.   Channel names and nicknames are specified in columns,
+ * so we can't use strlen() and sprintf() to fix those up.
+ * (Although technically nicknames are always ascii, but this doesn't hurt)
+ */
+static void	show_whoreply (const char *channel, const char *nick, const char *status, const char *user, const char *host, const char *name)
+{
+	int	width;
+	char *	n;
+
+	width = get_int_var(CHANNEL_NAME_WIDTH_VAR);
+	n = fix_string_width(nick, -1, ' ', 9, 0);
+
+	if (width > 0)
+	{
+		char *	c;
+
+		c = fix_string_width(channel, -1, ' ', width, 1);
+		put_it("%s %s %-3s %s@%s (%s)", c, n, status, user, host, name);
+		new_free(&c);
+	}
+	else
+		put_it("%s\t%s %-3s %s@%s (%s)", channel, n, status, user, host, name);
+
+	new_free(&n);
+}
+
 void	whoreply (int refnum, const char *from, const char *comm, const char **args)
 {
-static	char	format[50];
-static	int	last_width = -1;
 	int	ok = 1;
 	const char	*channel,
 			*user,
@@ -592,17 +617,6 @@ do
 		continue;
 	}
 
-	if (last_width != get_int_var(CHANNEL_NAME_WIDTH_VAR))
-	{
-		if ((last_width = get_int_var(CHANNEL_NAME_WIDTH_VAR)) != 0)
-		    snprintf(format, sizeof format, 
-				"%%-%u.%us %%-9s %%-3s %%s@%%s (%%s)",
-					(unsigned) last_width,
-					(unsigned) last_width);
-		else
-		    strlcpy(format, "%s\t%-9s %-3s %s@%s (%s)", sizeof format);
-	}
-
 	if (!(channel = args[0]))
 		{ rfc1459_odd(from, comm, args); break; }
 	if (!(user    = args[1]))
@@ -631,7 +645,7 @@ do
 		if (new_w->who_stuff)
 			;			/* munch it */
 		else if (do_hook(WHO_LIST, "%s", buffer))
-			put_it(format, channel, nick, status, user, host, name);
+			show_whoreply(channel, nick, status, user, host, name);
 
 		new_free(&buffer);
 		break;
@@ -703,7 +717,7 @@ do
 
 		else if (do_hook(WHO_LIST, "%s", buffer))
 		    if (do_hook(current_numeric(), "%s", buffer))
-			put_it(format, channel, nick, status, user, host, name);
+			show_whoreply(channel, nick, status, user, host, name);
 
 		new_free(&buffer);
 	}
@@ -847,7 +861,7 @@ int	fake_who_end (int refnum, const char *from, const char *comm, const char *wh
 		 * So 'who_target' isn't NULL here.  Make sure it's a 
 		 * legitimate match to our current top of who request.
 		 */
-		if (my_strnicmp(new_w->who_target, target, strlen(target)))
+		if (my_strnicmp(new_w->who_target, target, quick_code_point_count(target)))
 			return 0;
 
 		/*who_target = target; */
@@ -1665,7 +1679,7 @@ void	userhost_returned (int refnum, const char *from, const char *comm, const ch
 		 * part of args, and the following char will
 		 * either be a * or an = (eg, nick*= or nick=)
 		 */
-		if (results && (!my_strnicmp(cnick, results, len)
+		if (results && (!my_strnicmp(cnick, results, quick_code_point_count(cnick))
 	            && (results[len] == '*' || results[len] == '=')))
 		{
 			UserhostItem item;

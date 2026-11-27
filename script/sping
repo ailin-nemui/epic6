@@ -304,7 +304,7 @@ on #^server_lost 105 "*" {
 	@vpings[$refnum] = [];
 
 	@sping_list = remove_matching_pings(3 $refnum 5 $sping_list);
-}
+};
 
 # if we're told that a server doesn't exist, let's make sure we're not waiting
 # a ping reply from that server.

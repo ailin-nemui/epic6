@@ -66,6 +66,7 @@ on #-channel_nick -12782 "*" {
 			push :newlist $nick;
 		};
 	};
+	@tc.msglist = newlist;
 
 	# Update input line if appropriate.
 	if (findw($word(1 $L) $1 $servernum():$1) > -1) {

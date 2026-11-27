@@ -14,6 +14,7 @@
 ##
 
 ### XXX This script depends on /queue and needs to be adapted
+### XXX This script needs to be converted to pf-format
 
 # This script takes advantage of "newaway" and "netsplit" if loaded
 #load newaway
@@ -78,10 +79,10 @@ on #-channel_signoff 5 "*" {
 	@:cs2 = encode($1)
 	@:cs3 = encode($2).$encode($3)
 
-	if (isbroke[$cs3] ) {[
-		nspeak $0 $ts($1) has quit IRC: $2-
-	} else {
+	if (isbroke[$cs3] ) {
 		nspeak force Netsplit detected
+	} else {
+		nspeak $0 $ts($1) has quit IRC: $2-
 	}
 }
 on #-part 5 "*" {nspeak $1 $ts($0) has left channel $ts($1)}
@@ -239,7 +240,7 @@ alias modespeaker {
 				@:_tts.mode = [$ts($1) $_tts.mw $ts($4) on $ts($2)]
 			}
 		}
-		( +i ) {@:_tts.crtimode = [$ts($1) made $ts($2) invite only]}
+		( +i ) {@:_tts.critmode = [$ts($1) made $ts($2) invite only]}
 		( -i ) {@:_tts.critmode = [$ts($1) made $ts($2) no longer invite only]}
 		( +k ) {@:_tts.critmode = [$ts($1) set $ts($2) channel key to: $4-]}
 		( -k ) {@:_tts.critmode = [$ts($1) removed key from $ts($2)]}
@@ -368,6 +369,7 @@ alias tts.load {
 	if (fexist($getset(speech_rc_file))) { load $getset(speech_rc_file) }
 }
 alias tts.save {
+	@unlink("$getset(speech_rc_file)")
 	if ((:_tts.savefd = open("$getset(speech_rc_file)" w)) > -1) {
 		xecho -b Saving TTS settings to $getset(speech_rc_file)
 		fe ( $symbolctl(pmatch assign tts.*) ) _tts.varname {
