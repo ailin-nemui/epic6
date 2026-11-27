@@ -211,7 +211,7 @@ def set_mail(args):
 
 ########
 epic.eval("^addset mail bool {set_mail $*}")
-epic.eval("^addset mail_interval int {if (getset(mail)) == [ON] {set mail off;set mail on}}")
+epic.eval("^addset mail_interval int {if (getset(mail) == [ON]) {set mail off;set mail on}}")
 epic.eval("^addset mail_status_format str")
 epic.eval("^set mail_status_format (Mail: {cur})")
 epic.eval("^set mail_interval 60")
