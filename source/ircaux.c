@@ -7371,7 +7371,8 @@ cJSON *	kwarg_string_to_json (const char *kwarg_string, const char **default_pos
 			named_fields_started = 1;
 
 		debug(DEBUG_KWARG_PARSE, "Added %s = %s to json", key, value);
-		cJSON_AddStringToObject(root, key, value);
+		if (!cJSON_AddStringToObject(root, key, value))
+			yell("Warning: Field %ld ignored: it is not valid UTF-8", (long)field_counter);
 advance:
 		new_free(&key);
 		new_free(&value);

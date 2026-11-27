@@ -135,15 +135,23 @@ typedef struct
 #define buffer_at_offset(buffer) 		(( buffer )->content + ( buffer )->offset)
 
 static cJSON_bool	cJSON_ParseValue (cJSON * item, cJSON_Parser *);
+static size_t  		json_number_length (const cJSON_Parser *b);
+static cJSON_bool      cJSON_IsValidUTF8 (const char *str);
 
 /* * * * */
+/*
+ * Is 'value' an integer that fits in an intmax_t?
+ * The callers convert it with (intmax_t) so it must fit.
+ * ~(long double)INTMAX_MIN is 2**63, which is exact in any long double
+ * (INTMAX_MAX is not exact when long double is just a double)
+ */
 static	cJSON_bool	cJSON_IsInt (long double value)
 {
-	double	a;
+	long double	a;
 
         a = roundl(value);
         if (fabsl(a - value) < DBL_EPSILON)
-		if (a < 1e52 && a > -1e52)
+		if (a >= (long double)INTMAX_MIN && a < -(long double)INTMAX_MIN)
 			return true_;
         return false_;
 }
@@ -152,23 +160,43 @@ static	cJSON_bool	cJSON_IsInt (long double value)
 static cJSON_bool	cJSON_ParseNumber (cJSON *item, cJSON_Parser *input_buffer)
 {
 	long double	number = 0;
+	size_t		length;
+	char *		copy;
 	char *		after_end = NULL;
+	int		too_big;
 
 	if (!input_buffer || !input_buffer->content)
 		return false_;
 
-	number = strtold(buffer_at_offset(input_buffer), &after_end);
-	if (buffer_at_offset(input_buffer) == after_end)
+	/* Only JSON numbers -- strtold() also takes "-inf", "-nan", "0x1F" ... */
+	if (!(length = json_number_length(input_buffer)))
 		return false_; /* parse_error */
+	
+	/* strtold() needs a C string and the buffer need not be one */
+	copy = alloca(length + 1);
+	memcpy(copy, buffer_at_offset(input_buffer), length);
+	copy[length] = 0 ;
+
+	errno = 0;
+	number = strtold(copy, &after_end);
+	too_big = (errno == ERANGE && isinf(number));
+	if (after_end != copy + length || too_big)
+		return false_;	/* Too big for a long double (eg 1e99999) */
 
 	item->valuedouble = number;
 	item->type = cJSON_Number;
 
-	input_buffer->offset += (ptrdiff_t)(after_end - buffer_at_offset(input_buffer));
+	input_buffer->offset += length;
 	return true_;
 }
 
 /* parse 4 digit hexadecimal number */
+/*
+ * Parse 4 digit hexadecimal number
+ * Returns 0x0000-0xFFFF or BAD_HEX4 on error
+ */
+#define BAD_HEX4	((uint32_t)0xFFFFFFFF)
+
 static uint32_t	parse_hex4 (const char *input_)
 {
 const	char *		input = (const char *)input_;
@@ -185,7 +213,7 @@ const	char *		input = (const char *)input_;
 		else if ((input[i] >= 'a') && (input[i] <= 'f'))
 			h += ((input[i] - 'a') + 10);
 		else /* invalid */
-			return 0;
+			return BAD_HEX4;
 
 		if (i < 3)
 			/* shift left to make place for the next nibble */
@@ -215,6 +243,14 @@ const 	char *		first_sequence = input_pointer;
 
 	/* get the first utf16 sequence */
 	first_code = parse_hex4(first_sequence + 2);
+
+	/* not 4 hex digits */
+	if (first_code == BAD_HEX4)
+		goto fail;
+
+	/* \u0000 would end our C string early -- strings can't hold a nul */
+	if (first_code == 0)
+		goto fail;
 
 	/* check that the code is valid */
 	if (((first_code >= 0xDC00) && (first_code <= 0xDFFF)))
@@ -305,14 +341,15 @@ fail:
 /* Parse the input text into an unescaped cinput, and populate item. */
 static cJSON_bool	cJSON_ParseString (cJSON *item, cJSON_Parser *input_buffer)
 {
-const 	char *		input_pointer 	= buffer_at_offset(input_buffer) + 1;
-const 	char *		input_end 	= buffer_at_offset(input_buffer) + 1;
+const 	char *		input_pointer 	= NULL;
+const 	char *		input_end 	= NULL;
 	char *		output_pointer 	= NULL;
 	char *		output 		= NULL;
 
-	/* not a string */
-	if (buffer_at_offset(input_buffer)[0] != '\"')
+	/* Not a string, nor the end of the buffer */
+	if (cannot_access_at_index(input_buffer, 0) || buffer_at_offset(input_buffer)[0] != '\"')
 		goto fail;
+	input_pointer = input_end = buffer_at_offset(input_buffer) + 1;
 
 	{
 	/* calculate approximate size of the output (overestimate) */
@@ -348,6 +385,9 @@ const 	char *		input_end 	= buffer_at_offset(input_buffer) + 1;
 
 		if (*input_pointer != '\\')
 		{
+			/* RFC 8259 section 7 says control character must be escaped */
+			if ((unsigned char)*input_pointer < 0x20)
+				goto fail;
 			*output_pointer++ = *input_pointer++;
 			continue;
 		}
@@ -394,6 +434,9 @@ const 	char *		input_end 	= buffer_at_offset(input_buffer) + 1;
 	/* zero terminate the output */
 	*output_pointer = 0;
 
+	if (!cJSON_IsValidUTF8(output))
+		goto fail;
+
 	item->type = cJSON_String;
 	item->valuestring = (char*)output;
 
@@ -417,21 +460,25 @@ fail:
 }
 
 
-/* Utility to jump spaces and cr/lf */
+/*
+ * Skip JSON whitespace (RFC 8259 section 2): space, tab, LF and CR,
+ * and nothing else.  This may leave offset == length (the end of the
+ * buffer); everybody checks can_access_at_index() before looking.
+ */
 static cJSON_Parser *	buffer_skip_spaces (cJSON_Parser * buffer)
 {
 	if (!buffer || !buffer->content)
 		return NULL;
 
-	if (cannot_access_at_index(buffer, 0))
-		return buffer;
+	while (can_access_at_index(buffer, 0))
+	{
+		char	c;
 
-	while (can_access_at_index(buffer, 0) && (buffer_at_offset(buffer)[0] <= 32))
+		c = buffer_at_offset(buffer)[0];
+		if (c != ' ' && c != '\t' && c != '\n' && c != '\r')
+			break;
 		buffer->offset++;
-
-	if (buffer->offset == buffer->length)
-		buffer->offset--;
-
+	}
 	return buffer;
 }
 
@@ -526,6 +573,40 @@ static cJSON_bool	cJSON_ParseObject (cJSON *item, cJSON_Parser *input_buffer)
 		buffer_skip_spaces(input_buffer);
 		if (!cJSON_ParseValue(current_item, input_buffer))
 			goto fail; /* failed to parse value */
+
+		/*
+		 * A member whose name was already used replaces the earlier
+		 * one ("the last one wins", like most JSON parsers).  Names are
+		 * compared the way cJSON_GetObjectItem() looks them up
+		 * (case-insensitively), since it would only ever find the
+		 * first one.  At most one earlier match can exist.
+		*/
+		{
+			cJSON * dup;
+			cJSON * after;
+
+			for (dup = head; dup != current_item; dup = dup->next)
+				if (!my_stricmp(dup->name, current_item->name))
+					break;
+
+			if (dup != current_item)
+			{
+				after = dup->next;      /* Never NULL: current_item comes later */
+				if (dup == head)
+				{
+					head = after;
+					after->prev = NULL;
+				}
+				else
+				{
+					dup->prev->next = after;
+					after->prev = dup->prev;
+				}
+				dup->next = dup->prev = NULL;
+				cJSON_DeleteItem(&dup);
+			}
+		}
+
 		buffer_skip_spaces(input_buffer);
 	}
 	while (can_access_at_index(input_buffer, 0) && (buffer_at_offset(input_buffer)[0] == ','));
@@ -744,9 +825,8 @@ static cJSON_bool	cJSON_ParseValue (cJSON *item, cJSON_Parser *input_buffer)
  *			  - If 0, then 'buffer_' must be a nul-terminated C string.
  *			  - If > 0, then 'buffer_' does not need to be nul terminated!
  *	consumed	- (OUTPUT) How many bytes of 'buffer' were actually processed
- *			  - On success - This will always be <= buffer_length or wherever 
- *					 a nul is found, so that buffer_[consumed] is a 
- *					 valid pointer.
+ *			    On success - This is always the whole buffer; only whitespace
+ *					 may come after the value.
  *			  - On failure - This will be set to the byte where the error occurred.
  *
  * Return value:
@@ -768,7 +848,7 @@ cJSON * cJSON_Parse (const char *buffer_, size_t buffer_length, size_t *consumed
 		return NULL;
 
 	if (buffer_length == 0)
-		buffer_length = strlen(buffer_) + 1;
+		buffer_length = strlen(buffer_);
 
 	buffer.content = buffer_;
 	buffer.length = buffer_length;
@@ -781,6 +861,10 @@ cJSON * cJSON_Parse (const char *buffer_, size_t buffer_length, size_t *consumed
 		goto fail;
 
 	buffer_skip_spaces(&buffer);
+
+	/* Nothing but whitespace may come after the value */
+	if (buffer.offset < buffer.length)
+			goto fail;
 
 	*consumed = buffer.offset;
 	return item;
@@ -1095,6 +1179,8 @@ static cJSON_bool	cJSON_GenerateNumber (const cJSON *item, cJSON_Generator *outp
 	/* This checks for NaN and Infinity */
 	if (isnan(d) || isinf(d))
 		length = snprintf(number_buffer, 26, "null");
+	else if (d == roundl(d) && d >= (long double)INTMAX_MIN && d < -(long double)INTMAX_MIN)
+		length = snprintf(number_buffer, 26, "%jd", (intmax_t)d);
 	else
 	{
 		/* Try 15 decimal places of precision to avoid nonsignificant nonzero digits */
@@ -1374,7 +1460,14 @@ static void	cJSON_ensure_valuestring (cJSON *item)
 		if (cJSON_IsInt(item->valuedouble))
 			malloc_sprintf(&item->valuestring, "%jd", (intmax_t)item->valuedouble);
 		else
-			malloc_sprintf(&item->valuestring, "%Lf", item->valuedouble);
+		{
+			long double     back = 0;
+
+			/* As few digits as will read back the same, like cJSON_GenerateNumber */
+			malloc_sprintf(&item->valuestring, "%.15Lg", item->valuedouble);
+			if (sscanf(item->valuestring, "%Lg", &back) != 1 || !compare_double(back, item->valuedouble))
+				malloc_sprintf(&item->valuestring, "%.17Lg", item->valuedouble);
+		}
 	}
 }
 
@@ -1463,6 +1556,8 @@ cJSON_bool	cJSON_ResetValueAsString (cJSON *item, const char *value)
 {
 	if (cJSON_IsArray(item) || cJSON_IsObject(item))
 		return false_;
+	if (value && !cJSON_IsValidUTF8(value))
+		return false_;
 	if (cJSON_reset_item(item) == false_)
 		return false;
 
@@ -1488,6 +1583,7 @@ cJSON_bool	cJSON_ResetValueAsInt (cJSON *item, intmax_t value)
 		return false_;
 	if (cJSON_reset_item(item) == false_)
 		return false;
+	item->type = cJSON_Number;
 	item->valuedouble = (long double)value;
 	return true;
 }
@@ -1670,6 +1766,8 @@ cJSON_bool	cJSON_InsertItemInArray (cJSON *array, int which, cJSON *newitem)
 cJSON_bool	cJSON_AddItemToObject (cJSON *object, const char *name, cJSON *item)
 {
 	if (!object || !name || !item || object == item)
+		return false_;
+	if (!cJSON_IsValidUTF8(name))
 		return false_;
 
 	malloc_strcpy(&item->name, name);
@@ -2084,10 +2182,12 @@ cJSON * cJSON_CreateString (const char *string)
 {
 	cJSON *	item;
 
+	if (string && !cJSON_IsValidUTF8(string))
+		return NULL;
+
 	if ((item = cJSON_NewItem()))
 	{
 		item->type = cJSON_String;
-		/* XXX What if 'string' is NULL? */
 		item->valuestring = malloc_strdup(string);
 	}
 
@@ -2183,6 +2283,7 @@ cJSON * cJSON_Duplicate_rec (const cJSON *item, size_t depth, cJSON_bool recurse
 	/* Copy over all vars */
 	newitem->type = item->type;
 	newitem->valuedouble = item->valuedouble;
+	newitem->valuebool = item->valuebool;
 
 	if (item->valuestring)
 		newitem->valuestring = malloc_strdup(item->valuestring);
@@ -2360,6 +2461,112 @@ cJSON_bool	cJSON_Compare (const cJSON *a, const cJSON *b, cJSON_bool case_sensit
 		default:
 		return false_;
 	}
+}
+
+/*
+ * Measure the JSON number at the current offset (RFC 8259 section 6):
+ *    [ "-" ] ( "0" / 1-9 *DIGIT ) [ "." 1*DIGIT ] [ ("e"/"E") ["-"/"+"] 1*DIGIT ]
+ * Returns its length in bytes, or 0 if there isn't one.
+ * It never looks past the end of the buffer.
+ */
+static size_t  json_number_length (const cJSON_Parser *b)
+{
+	size_t  i = 0;
+
+#define AT(n)          (can_access_at_index(b, (n)) ? buffer_at_offset(b)[(n)] : '\0')
+#define ISDIGIT(c)     ((c) >= '0' && (c) <= '9')
+
+	if (AT(i) == '-')
+		i++;
+
+	if (AT(i) == '0')
+		i++;
+	else if (AT(i) >= '1' && AT(i) <= '9')
+	{
+		while (ISDIGIT(AT(i)))
+		i++;
+	}
+	else
+		return 0;
+
+	if (AT(i) == '.')
+	{
+		i++;
+		if (!ISDIGIT(AT(i)))
+			return 0;
+		while (ISDIGIT(AT(i)))
+			i++;
+	}
+
+	if (AT(i) == 'e' || AT(i) == 'E')
+	{
+		i++;
+		if (AT(i) == '+' || AT(i) == '-')
+			i++;
+		if (!ISDIGIT(AT(i)))
+			return 0;
+		while (ISDIGIT(AT(i)))
+			i++;
+	}
+
+#undef ISDIGIT
+#undef AT
+	return i;
+}
+
+/*
+ * cJSON_IsValidUTF8 - Is 'str' a well-formed UTF-8 C string?
+ *
+ * A JSON String (a value or a member name) may only hold valid UTF-8.
+ * Binary data would need a type of its own.
+ * Well-formed per RFC 3629: no overlong forms, no surrogates
+ * (U+D800 - U+DFFF), nothing above U+10FFFF, no stray continuation
+ * bytes, nothing cut short at the end.  NULL is not valid.
+ */
+static cJSON_bool      cJSON_IsValidUTF8 (const char *str)
+{
+	const unsigned char *   s = (const unsigned char *)str;
+
+	if (!s)
+		return false_;
+
+	while (*s)
+	{
+		unsigned        c = *s;
+		size_t          n, i;
+		uint32_t        cp;
+
+		if (c < 0x80)
+		{
+			s++;
+			continue;
+		}
+		else if (c >= 0xC2 && c <= 0xDF)
+			n = 1, cp = c & 0x1F;
+		else if (c >= 0xE0 && c <= 0xEF)
+			n = 2, cp = c & 0x0F;
+		else if (c >= 0xF0 && c <= 0xF4)
+			n = 3, cp = c & 0x07;
+		else
+			return false_;  /* 80-C1 and F5-FF never start a code point */
+
+		for (i = 1; i <= n; i++)
+		{
+			/* This also stops at the nul if the string ends early */
+			if ((s[i] & 0xC0) != 0x80)
+				return false_;
+			cp = (cp << 6) | (s[i] & 0x3F);
+		}
+
+		if ((n == 2 && cp < 0x800) || (n == 3 && cp < 0x10000))
+			return false_;  /* Overlong */
+		if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+			return false_;  /* Not a unicode scalar value */
+
+		s += n + 1;
+	}
+
+	return true_;
 }
 
 /* The patch stuff was removed.  It was huge!  I hope I don't regret that! */

@@ -884,7 +884,7 @@ int	parse_kwargs (struct kwargs *kwargs, const char *input)
 
 	while (kwargs && kwargs->kwarg)
 	{
-		const cJSON *value;
+		cJSON *		value;
 
 		value = cJSON_GetObjectItem(json, kwargs->kwarg);
 		if (kwargs->type == KWARG_TYPE_STRING)
@@ -907,7 +907,7 @@ int	parse_kwargs (struct kwargs *kwargs, const char *input)
 			}
 			else if (cJSON_IsNumber(value))
 			{
-				malloc_sprintf((char **)kwargs->data, "%Lf", value->valuedouble);
+				malloc_strcpy((char **)kwargs->data, cJSON_GetValueAsString(value));
 			}
 			else if (cJSON_IsString(value) && (value->valuestring != NULL))
 			{
@@ -8931,8 +8931,7 @@ static void explode_json_object (const char *var, cJSON *item)
 	else if (cJSON_IsNull(item))
 		add_var_alias(var, NULL, 0);
 	else if (cJSON_IsNumber(item))
-		/* XXXX Do not look behind the curtain */
-		add_var_alias(var, ftoa(item->valuedouble), 0);
+		add_var_alias(var, cJSON_GetValueAsString(item), 0);
 	else if (cJSON_IsString(item))
 		/* XXXX Do not look behind the curtain */
 		add_var_alias(var, item->valuestring, 0);
@@ -8948,17 +8947,26 @@ static void explode_json_object (const char *var, cJSON *item)
 			/* XXXX Do not look behind the curtain */
 			if (subitem->name)
 			{
-				char *ptr = malloc_strcpy(&subitem_name, subitem->name);
-		
-				/* The name must be mangled to be suitable as an ASSIGN */
-				while (*ptr)
+				const unsigned char *   in;
+				char *                  out;
+
+				/*
+				 * The name must be mangled to be suitable as an
+				 * ASSIGN: ASCII letters and digits stay, and every
+				 * other character becomes one '_' -- one per code
+				 * point, not per byte, so "é" is "_", not "__".
+				 */
+				malloc_strcpy(&subitem_name, subitem->name);
+				out = subitem_name;
+				for (in = (const unsigned char *)subitem->name; *in; in++)
 				{
-					if (!isalnum(*ptr))
-						*ptr = '_';
-
-					ptr++;
+					if (*in < 0x80)
+						*out++ = isalnum(*in) ? (char)*in : '_';
+					else if (*in >= 0xC0)
+						*out++ = '_';   /* Starts a code point */
+					/* else: a continuation byte, already counted */
 				}
-
+				*out = 0;
 				malloc_sprintf(&subvar, "%s.%s", var, subitem_name);
 			}
 			else
@@ -9019,8 +9027,14 @@ static int implode_struct_var(char *var, cJSON *parent)
 
 	if (count == 0)
 	{
-		char *var_text = get_variable(var);
-		cJSON_AddStringToObject(parent, name, var_text);
+		char *var_text;
+
+		var_text = get_variable(var);
+		if (!cJSON_AddStringToObject(parent, name, var_text))
+		{
+			malloc_sprintf(&json_last_error, "$%s is not valid UTF-8", var);
+			err = EILSEQ;
+		}
 		new_free(&var_text);
 	}
 	else
@@ -9085,7 +9099,6 @@ BUILT_IN_FUNCTION(function_json_implode, input)
 	RETURN_IF_EMPTY(var);
 	canon_var = remove_brackets(var, NULL);
 
-
 	sublist = get_subarray_elements(canon_var, &count, VAR_ALIAS);
 	new_free(&canon_var);
 	
@@ -9093,6 +9106,7 @@ BUILT_IN_FUNCTION(function_json_implode, input)
 		RETURN_EMPTY;
 
 	root = cJSON_CreateObject();
+	new_free(&json_last_error);
 
 	if (root)
 	{

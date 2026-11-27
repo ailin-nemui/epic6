@@ -47,7 +47,7 @@
 static 	int 	data = -1;
 static	int	cmd = -1;
 static	char	buffer[256];
-static	int	got_sigwinch = 0;
+static	volatile	sig_atomic_t	got_sigwinch = 0;
 static	int	tty_des;
 static	struct termios	oldb, newb;
 
@@ -58,6 +58,7 @@ static	int 	term_init (void);
 static	void 	term_resize (void);
 	void	yell (const char *format, ...);
 static	int	connectory (const char *, const char *);
+static void	write_all (int fd, const char *buf, size_t len);
 
 
 int	main (int argc, char **argv)
@@ -84,18 +85,23 @@ int	main (int argc, char **argv)
 	cmd = connectory(host, port);
 
 	/*
+	 * Historical note:
+	 * When i wrote this code (in the 90s), linux did not yet have
+	 * atomic writev(2), and at that time the mothership did not
+	 * have newio, and it expected these lines to come in all at 
+	 * once.  So I used sprintf() [later snprintf] and write() to 
+	 * maximize success.   Because writev() is atomic on all
+	 * modern systems, I could go back to it if I wanted to.
+	 */
+
+	/*
 	 * First thing we do is tell the parent what protocol we plan on
 	 * talking.  We will start the protocol at version 4, for this is
 	 * the fourth generation of wservs.
-	 *
-	 * We cannot use 'snprintf' here because we do not have the compat
-	 * functions and some systems do not have snprintf!  This use of
-	 * sprintf is demonstrably safe.
 	 */
 	stuff = alloca(100);
 	snprintf(stuff, 100, "version=%d\n", CURRENT_WSERV_VERSION);
-	if (!write(cmd, stuff, strlen(stuff))) 
-		(void) 0;
+	write_all(cmd, stuff, strlen(stuff));
 
 	/*
 	 * Next thing we take care of is to tell the parent client
@@ -103,15 +109,6 @@ int	main (int argc, char **argv)
 	 * is.  This provides some amount of sanity against whatever
 	 * brain damage might occur.  The parent client takes our word
 	 * for what size this screen should be, and handles it accordingly.
-	 *
-	 * Warning:  I am using sprintf() and write() because previous
-	 * attempts to use writev() have shown that linux does not have
-	 * an atomic writev() function (boo, hiss).  The parent client
-	 * does not take kindly to this data coming in multiple packets.
-	 *
-	 * Again, we use sprintf() here because we can't be guaranteed
-	 * that snprintf() is available in this program.  So I do the 
-	 * length check first, and fail if it would overrun.
 	 */
 	*tmp = 0;
 	if (ttyname_r(0, tmp, sizeof(tmp)))
@@ -119,20 +116,16 @@ int	main (int argc, char **argv)
 	if (strlen(tmp) > 90)
 		my_exit(90);
 	snprintf(stuff, 100, "tty=%-90.90s\n", tmp);
-	if (!write(cmd, stuff, strlen(stuff))) 
-		(void) 0;
+	write_all(cmd, stuff, strlen(stuff));
 
 	term_init();		/* Set up the xterm */
 	term_resize();		/* Figure out how big xterm is and tell epic */
 
 	/*
-	 * The select call..  reads from the socket, and from the window..
+	 * The loop..  reads from the socket, and from the window..
 	 * and pipes the output from out to the other..  nice and simple.
 	 * The command pipe is write-only.  The parent client does not
 	 * send anything to us over the command pipe.
-	 *
-	 * XXX This should use poll(); but since the fds will be < 1024,
-	 * I will do the refactor later.
 	 */
 	fds[0].fd = 0;
 	fds[0].events = POLLIN;
@@ -142,38 +135,31 @@ int	main (int argc, char **argv)
 	{
 		int	poll_result;
 
+		if (got_sigwinch)
+		{
+			got_sigwinch = 0;
+			term_resize();
+		}
+
 		fds[0].revents = 0;
 		fds[1].revents = 0;
 
 		/* The magic value -1 is defined by the standard */
 		poll_result = poll(fds, 2, -1);
 		if (poll_result < 0)
-		{
-			if (errno == EINTR && got_sigwinch)
-			{
-				got_sigwinch = 0;
-				term_resize();
-			}
 			continue;
-		}
 
 		if (fds[0].revents & POLLIN)
 		{
 			if ((nread = read(0, buffer, sizeof(buffer))) > 0)
-			{
-				if (!write(data, buffer, (size_t)nread)) 
-					(void) 0;
-			}
+				write_all(data, buffer, (size_t)nread);
 			else
 				my_exit(3);
 		}
 		else if (fds[1].revents & POLLIN)
 		{
 			if ((nread = read(data, buffer, sizeof(buffer))) > 0)
-			{
-				if (!write(0, buffer, (size_t)nread)) 
-					(void) 0;
-			}
+				write_all(0, buffer, (size_t)nread);
 			else
 				my_exit(4);
 		}
@@ -251,6 +237,7 @@ static int 	term_init (void)
 
 	newb = oldb;
 	newb.c_lflag &= ~(unsigned int)(ICANON | ECHO); /* set equ. of CBREAK, no ECHO */
+	newb.c_iflag &= ~(unsigned int)(IEXTEN);	/* Turn off DISCARD/LNEXT */
 	newb.c_cc[VMIN] = 1;	          /* read() satified after 1 char */
 	newb.c_cc[VTIME] = 0;	          /* No timer */
 
@@ -263,6 +250,11 @@ static int 	term_init (void)
 #	endif
 
 	newb.c_iflag &= ~(unsigned long)(IXON | IXOFF); /* No XON/XOFF */
+
+	/* 8 bit clean */
+	newb.c_iflag |= CS8;
+	newb.c_iflag &= ~(unsigned long)ISTRIP;
+
 	tcsetattr(tty_des, TCSADRAIN, &newb);
 	return 0;
 }
@@ -300,8 +292,7 @@ static void 	term_resize (void)
 		old_li = window.ws_row;
 		old_co = window.ws_col;
 		snprintf(buffer, sizeof(buffer), "geom=%d %d\n", old_li, old_co);
-		if (!write(cmd, buffer, strlen(buffer))) 
-			(void) 0;
+		write_all(cmd, buffer, strlen(buffer));
 	}
 }
 
@@ -316,5 +307,23 @@ void	yell (const char *format, ...)
 		sleep(5);
         }
 }
+
+static void	write_all (int fd, const char *buf, size_t len)
+{
+	ssize_t		n;
+
+	while (len > 0)
+	{
+		if ((n = write(fd, buf, len)) < 0)
+		{
+			if (errno == EINTR)
+				continue;
+			return;		/* The read side will notice a dead fd */
+		}
+		buf += n;
+		len -= (size_t)n;
+	}
+}
+
 
 /* End of file */
