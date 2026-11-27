@@ -237,7 +237,7 @@ static int 	term_init (void)
 
 	newb = oldb;
 	newb.c_lflag &= ~(unsigned int)(ICANON | ECHO); /* set equ. of CBREAK, no ECHO */
-	newb.c_iflag &= ~(unsigned int)(IEXTEN);	/* Turn off DISCARD/LNEXT */
+	newb.c_lflag &= ~(unsigned int)(IEXTEN);	/* Turn off DISCARD/LNEXT */
 	newb.c_cc[VMIN] = 1;	          /* read() satified after 1 char */
 	newb.c_cc[VTIME] = 0;	          /* No timer */
 
@@ -252,7 +252,7 @@ static int 	term_init (void)
 	newb.c_iflag &= ~(unsigned long)(IXON | IXOFF); /* No XON/XOFF */
 
 	/* 8 bit clean */
-	newb.c_iflag |= CS8;
+	newb.c_cflag |= CS8;
 	newb.c_iflag &= ~(unsigned long)ISTRIP;
 
 	tcsetattr(tty_des, TCSADRAIN, &newb);

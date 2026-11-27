@@ -246,56 +246,22 @@ assert json_explode(s4 $j) == [];
 @ j = [["a${bs}tb"]];
 assert json_explode(s4 $j) == 1;
 
-#
-# Strictness tests for the 3123 cJSON patches (186-195).
-# Strings are built in variables first; bs is a backslash.
-# [x...] == [x...] forces a string compare (not a numeric one).
-#
-@ bs = chr(92);
-
-# 187 - only JSON whitespace between tokens; nothing after the value
-@ j = [{"a":1}];
-assert json_explode(s1 $j) == 1;
-@ j = [{"a":1} garbage];
-assert json_explode(s1 $j) == [];
-@ j = [[1] [2]];
-assert json_explode(s1 $j) == [];
-@ j = [truex];
-assert json_explode(s1 $j) == [];
-@ j = [[1 $chr(1), 2]];
-assert json_explode(s1 $j) == [];
-@ j = [{"a":1 $chr(195 169)}];
-assert json_explode(s1 $j) == [];
-
-# 188 - JSON number grammar only
-@ j = [[-inf]];
-assert json_explode(s2 $j) == [];
-@ j = [[-nan]];
-assert json_explode(s2 $j) == [];
-@ j = [[0x1F]];
-assert json_explode(s2 $j) == [];
-@ j = [[007]];
-assert json_explode(s2 $j) == [];
-@ j = [[1e99999]];
-assert json_explode(s2 $j) == [];
-@ j = [[-0.5e+2]];
-assert json_explode(s2 $j) == 1;
-assert [x$s2[0]] == [x-50];
-
-# 189 - bad hex and \u0000 are errors; good \u escapes still work
-@ j = [["a${bs}u00zzb"]];
-assert json_explode(s3 $j) == [];
-@ j = [["a${bs}u0000b"]];
-assert json_explode(s3 $j) == [];
-@ j = [["a${bs}u00e9b"]];
-assert json_explode(s3 $j) == 1;
-assert [x$s3[0]] == [xa$chr(195 169)b];
-
-# 190 - raw control characters in strings
-@ j = [["a$chr(9)b"]];
-assert json_explode(s4 $j) == [];
-@ j = [["a${bs}tb"]];
-assert json_explode(s4 $j) == 1;
-
+# 191 - strings and names must be valid UTF-8
+@ j = [["a$chr(255)b"]];
+assert json_explode(s5 $j) == [];
+@ j = [["$chr(192 175)"]];
+assert json_explode(s5 $j) == [];
+@ j = [["$chr(237 160 128)"]];
+assert json_explode(s5 $j) == [];
+@ j = [{"$chr(255)":1}];
+assert json_explode(s5 $j) == [];
+@ j = [["caf$chr(195 169)"]];
+assert json_explode(s5 $j) == 1;
+@ s5i.a = chr(255);
+assert json_implode(s5i) == [];
+assert json_error() != [];
+@ s5i.a = [ok];
+assert json_implode(s5i) == [{"a":"ok"}];
+assert json_error() == [];
 
 xecho -banner Tests complete.  Failed tests: $misses
