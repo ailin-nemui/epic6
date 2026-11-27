@@ -202,6 +202,12 @@ compare_structs test_var test_var2;
 #
 @ bs = chr(92);
 
+# 186 (with 194) - big integers
+@ j = [[1152921504606846977, 1e20]];
+assert json_explode(s9 $j) == 1;
+assert [x$s9[0]] == [x1152921504606846977];
+assert [x$s9[1]] == [x1e+20];
+
 # 187 - only JSON whitespace between tokens; nothing after the value
 @ j = [{"a":1}];
 assert json_explode(s1 $j) == 1;
@@ -263,5 +269,24 @@ assert json_error() != [];
 @ s5i.a = [ok];
 assert json_implode(s5i) == [{"a":"ok"}];
 assert json_error() == [];
+
+# 192 - duplicate names: the last one wins, everywhere
+@ j = [{"a":1,"A":2}];
+assert json_explode(s6 $j) == 1;
+assert [x$s6[a]] == [x2];
+assert [x$left({"number":1,"number":3,"text":"abcdef"})] == [xabc];
+
+# 193 - one '_' per non-ASCII character in names
+@ j = [{"caf$chr(195 169)":1}];
+assert json_explode(s7 $j) == 1;
+assert [x$s7[caf_]] == [x1];
+
+# 194 - numbers keep their digits as text
+@ j = [[1.5, 0.25, 1e-7]];
+assert json_explode(s8 $j) == 1;
+assert [x$s8[0]] == [x1.5];
+assert [x$s8[1]] == [x0.25];
+assert [x$s8[2]] == [x1e-07];
+assert [x$left({"number":2,"text":5})] == [x5];
 
 xecho -banner Tests complete.  Failed tests: $misses
